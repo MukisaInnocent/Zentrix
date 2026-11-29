@@ -35,7 +35,7 @@ locals {
     TEST_SUPERADMIN_PASSWORD = local.test_mode ? local.app_secret.TEST_SUPERADMIN_PASSWORD : ""
     MAIL_FROM                = var.mail_from
     RESEND_WEBHOOK_SECRET    = try(local.app_secret.RESEND_WEBHOOK_SECRET, "")
-    MAIL_S3_BUCKET           = local.resend_enabled ? aws_s3_bucket.outbox.bucket : ""
+    MAIL_S3_BUCKET           = local.mail_enabled ? aws_s3_bucket.outbox.bucket : ""
     # Exchange rates: fxfetch leaves the latest snapshot in the outbox bucket under fx/.
     FX_PROVIDER  = "s3"
     FX_S3_BUCKET = aws_s3_bucket.outbox.bucket
@@ -111,6 +111,32 @@ resource "aws_iam_role_policy" "mailer" {
       { Effect = "Allow", Action = ["s3:GetObject", "s3:DeleteObject"], Resource = "${aws_s3_bucket.outbox.arn}/outbox/*" },
       { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], Resource = aws_sqs_queue.mail.arn },
     ]
+  })
+}
+
+# SES: send from this account's identity, or assume the sender role in the account that holds it (during the move).
+resource "aws_iam_role_policy" "mailer_ses" {
+  count = var.mail_provider == "ses" && var.ses_role_arn == "" ? 1 : 0
+  name  = "send-with-ses"
+  role  = aws_iam_role.mailer.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = ["ses:SendEmail"]
+      Resource  = "*"
+      Condition = { StringLike = { "ses:FromAddress" = "*@${var.ses_domain}" } }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "mailer_ses_role" {
+  count = var.mail_provider == "ses" && var.ses_role_arn != "" ? 1 : 0
+  name  = "send-with-ses-in-other-account"
+  role  = aws_iam_role.mailer.id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = ["sts:AssumeRole"], Resource = var.ses_role_arn }]
   })
 }
 
@@ -221,10 +247,14 @@ resource "aws_lambda_function" "mailer" {
   timeout          = 60
   environment {
     variables = {
-      APP_MODE       = var.app_mode
-      RESEND_API_KEY = try(local.app_secret.RESEND_API_KEY, "")
-      MAIL_FROM      = var.mail_from
-      LOG_LEVEL      = "info"
+      APP_MODE              = var.app_mode
+      RESEND_API_KEY        = var.mail_provider == "resend" ? try(local.app_secret.RESEND_API_KEY, "") : ""
+      MAIL_PROVIDER         = var.mail_provider
+      SES_REGION            = var.ses_region
+      SES_ROLE_ARN          = var.ses_role_arn
+      SES_CONFIGURATION_SET = var.ses_identity_enabled ? aws_sesv2_configuration_set.mail[0].configuration_set_name : ""
+      MAIL_FROM             = var.mail_from
+      LOG_LEVEL             = "info"
     }
   }
   depends_on = [aws_cloudwatch_log_group.fn, aws_iam_role_policy_attachment.mailer_logs]

@@ -897,10 +897,37 @@ export function init() {
         }
     }
 
-    async function pollGame() {
-        await updateState();
-        window.setTimeout(pollGame, 400);
+    // How soon to ask again (owner, 2026-11-30: lighter on the server as members grow). In flight the state is read
+    // every 0.4 seconds as before, so the crash shows at once; while boarding, just before take-off; after a crash
+    // or while paused, less often; in a hidden tab, every 5 seconds.
+    function nextPollMs() {
+        if (document.visibilityState !== 'visible') return 5000;
+        if (gameState === 'active') return 400;
+        if (gameState === 'waiting') {
+            const untilStart = startTime - (Date.now() + serverClockOffset);
+            return Number.isFinite(untilStart) ? Math.max(250, Math.min(1000, untilStart)) : 1000;
+        }
+        if (gameState === 'crashed') return 1000;
+        return 3000;
     }
+
+    let pollTimer = 0;
+    let polling = false;
+    async function pollGame() {
+        if (polling) return;
+        polling = true;
+        window.clearTimeout(pollTimer);
+        try {
+            await updateState();
+        } finally {
+            polling = false;
+            pollTimer = window.setTimeout(pollGame, nextPollMs());
+        }
+    }
+    // Coming back to the tab: read at once instead of waiting out the hidden-tab delay.
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') void pollGame();
+    });
 
     async function verifyRound() {
         const id = parseInt($('verify-round').value, 10);

@@ -332,3 +332,25 @@ describe('aviator with real money (owner, 2026-11-19)', () => {
     app.services.now = () => new Date();
   });
 });
+
+describe('aviator game-state reads (owner, 2026-11-30: about 400 new members a day)', () => {
+  it('are left out of the per-address count, write no rate-limit row, and are limited per member', async () => {
+    const a = await player();
+    const b = await player();
+    const ipHits = async () => Number((await app.owner.query<{ n: string }>(
+      `SELECT coalesce(sum(hits), 0)::text AS n FROM rate_limits WHERE key LIKE 'api-ip:%' AND reset_at > now()`)).rows[0]!.n);
+    const before = await ipHits();
+    // Two members behind one address (as on a mobile network): 320 reads together, more than the 300 a minute
+    // per address, and every one answered.
+    for (let i = 0; i < 160; i++) {
+      for (const c of [a.m.client, b.m.client]) expect((await c.get<Body>('/api/aviator/game/state')).status).toBe(200);
+    }
+    expect(await ipHits()).toBe(before);
+    expect((await app.owner.query(`SELECT 1 FROM rate_limits WHERE key LIKE 'aviator-state:%'`)).rowCount).toBe(0);
+    // One member past 300 a minute is refused.
+    let refused = 0;
+    for (let i = 0; i < 160; i++) if ((await a.m.client.get<Body>('/api/aviator/game/state')).status === 429) refused++;
+    expect(refused).toBeGreaterThan(0);
+    expect((await b.m.client.get<Body>('/api/aviator/game/state')).status).toBe(200);
+  });
+});

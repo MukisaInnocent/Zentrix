@@ -26,6 +26,10 @@ import { tipsRouter } from './modules/tips/routes.js';
 import { walletRouter } from './modules/wallet/routes.js';
 import type { Services } from './services.js';
 
+// Paths relative to the /api router.
+const AVIATOR_POLLS = new Set(['/aviator/game/state', '/aviator/game/history']);
+const isAviatorPoll = (req: Request) => req.method === 'GET' && AVIATOR_POLLS.has(req.path);
+
 export function createApp(services: Services): express.Express {
   const { config, logger, pool } = services;
   const app = express();
@@ -59,7 +63,10 @@ export function createApp(services: Services): express.Express {
   api.use(noStore);
   api.use(sameOriginJson(config));
   api.use(express.json({ limit: '32kb', type: 'application/json' }));
-  api.use(limiter(pool, { name: 'api-ip', windowMs: 60_000, limit: 300 }));
+  // The Aviator screen reads the game state about 2.5 times a second. Mobile networks put many members behind one
+  // address, so those reads are left out of the per-address count (owner, 2026-11-30: about 400 new members a day)
+  // and limited per member in the Aviator router instead, without a database write per read.
+  api.use(limiter(pool, { name: 'api-ip', windowMs: 60_000, limit: 300, skip: isAviatorPoll }));
   api.use(loadSession(services));
   api.use(csrfProtection());
   api.use('/auth', authRouter(services));

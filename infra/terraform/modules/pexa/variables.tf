@@ -165,6 +165,46 @@ variable "mail_from" {
   default     = "Pexerearn <info@pexerearn.com>"
 }
 
+variable "mail_provider" {
+  description = "How the mailer sends: resend (RESEND_API_KEY in the app secret) or ses (Amazon SES; owner, 2026-11-30)."
+  type        = string
+  default     = "resend"
+  validation {
+    condition     = contains(["resend", "ses"], var.mail_provider)
+    error_message = "mail_provider must be resend or ses."
+  }
+}
+
+variable "ses_region" {
+  description = "Region of the SES identity the mailer sends with (empty: this stack's region)."
+  type        = string
+  default     = ""
+}
+
+variable "ses_role_arn" {
+  description = "Optional role in another AWS account the mailer assumes to send with that account's SES (used during the account move)."
+  type        = string
+  default     = ""
+}
+
+variable "ses_identity_enabled" {
+  description = "Create the SES domain identity (Easy DKIM) and the configuration set in this account."
+  type        = bool
+  default     = false
+}
+
+variable "ses_domain" {
+  description = "Domain verified in SES; MAIL_FROM must use it."
+  type        = string
+  default     = "pexerearn.com"
+}
+
+variable "ses_sender_role_arns" {
+  description = "Mailer roles in other AWS accounts allowed to send with this account's SES (the old account during the move)."
+  type        = list(string)
+  default     = []
+}
+
 variable "fx_fetch_schedule" {
   description = "How often fxfetch checks for new exchange rates (owner: every 5 minutes). It calls the provider only after its announced next update and needs no database."
   type        = string

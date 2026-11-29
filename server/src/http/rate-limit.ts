@@ -41,6 +41,11 @@ export interface LimitSpec {
   limit: number;
   // Defaults to the client IP. Account keys are hashed so no personal data lands in rate_limits.
   key?: (req: Request) => string | undefined;
+  // Requests this limiter does not count (they have their own limiter).
+  skip?: (req: Request) => boolean;
+  // Count in this process's memory instead of Postgres: no database write per request, but each instance (Lambda
+  // container) counts on its own. Only for high-frequency reads that API Gateway's throttle also covers.
+  memory?: boolean;
 }
 
 export const hashKey = (value: string) => sha256(value.trim().toLowerCase()).toString('hex').slice(0, 32);
@@ -51,7 +56,8 @@ export function limiter(pool: Pool, spec: LimitSpec) {
     limit: spec.limit,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    store: new PgRateLimitStore(pool, spec.name),
+    ...(spec.memory ? {} : { store: new PgRateLimitStore(pool, spec.name) }),
+    ...(spec.skip ? { skip: spec.skip } : {}),
     keyGenerator: req => spec.key?.(req) ?? ipKeyGenerator(req.ip ?? 'unknown'),
     handler: (_req: Request, _res: Response, next: NextFunction) => next(tooManyRequests()),
   });

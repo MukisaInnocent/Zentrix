@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
+import { AssumeRoleCommand, STSClient } from '@aws-sdk/client-sts';
+import type { AwsCredentialIdentity } from '@smithy/types';
 import { createTransport, type Transporter } from 'nodemailer';
 import type { Config } from '../config/env.js';
 import type { Pool } from '../db/pool.js';
@@ -55,6 +58,54 @@ export class ResendMailer implements Mailer {
     });
     if (!res.ok) throw new Error(`Resend rejected the email: HTTP ${res.status}`);
   }
+}
+
+// Amazon SES (owner, 2026-11-30: replaces Resend). Used by the mailer function outside the VPC. With roleArn the
+// mailer sends through SES in another AWS account (during the account move: the old account's mailer sends with the
+// new account's verified domain); credentials from that role are cached until shortly before they expire.
+// Bounces and complaints are kept off the list by SES's account-level suppression list.
+export class SesMailer implements Mailer {
+  private readonly client: SESv2Client;
+  constructor(private readonly from: string, opts: { region?: string; roleArn?: string; configurationSet?: string } = {}) {
+    this.configurationSet = opts.configurationSet;
+    this.client = new SESv2Client({
+      ...(opts.region ? { region: opts.region } : {}),
+      ...(opts.roleArn ? { credentials: assumedRole(opts.roleArn, opts.region) } : {}),
+    });
+  }
+  private readonly configurationSet: string | undefined;
+  async send(message: MailMessage): Promise<void> {
+    if (isReservedAddress(message.to)) return;
+    await this.client.send(new SendEmailCommand({
+      FromEmailAddress: this.from,
+      Destination: { ToAddresses: [message.to] },
+      ...(message.replyTo ? { ReplyToAddresses: [message.replyTo] } : {}),
+      ...(this.configurationSet ? { ConfigurationSetName: this.configurationSet } : {}),
+      ...(message.id ? { EmailTags: [{ Name: 'message_id', Value: message.id.replace(/[^A-Za-z0-9_-]/g, '_') }] } : {}),
+      Content: {
+        Simple: {
+          Subject: { Data: message.subject, Charset: 'UTF-8' },
+          Body: {
+            Text: { Data: message.text, Charset: 'UTF-8' },
+            ...(message.html ? { Html: { Data: message.html, Charset: 'UTF-8' } } : {}),
+          },
+        },
+      },
+    }));
+  }
+}
+
+function assumedRole(roleArn: string, region?: string): () => Promise<AwsCredentialIdentity> {
+  const sts = new STSClient(region ? { region } : {});
+  let cached: AwsCredentialIdentity | null = null;
+  return async () => {
+    if (cached?.expiration && cached.expiration.getTime() - Date.now() > 5 * 60_000) return cached;
+    const out = await sts.send(new AssumeRoleCommand({ RoleArn: roleArn, RoleSessionName: 'pexa-mailer', DurationSeconds: 3600 }));
+    const c = out.Credentials;
+    if (!c?.AccessKeyId || !c.SecretAccessKey) throw new Error('AssumeRole returned no credentials for the SES role.');
+    cached = { accessKeyId: c.AccessKeyId, secretAccessKey: c.SecretAccessKey, sessionToken: c.SessionToken, expiration: c.Expiration };
+    return cached;
+  };
 }
 
 // AWS: the API function has no internet access, so it writes each message to S3 (through the VPC's free S3

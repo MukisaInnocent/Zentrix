@@ -52,10 +52,10 @@ export function aviatorRouter(services: Services): Router {
     const { version } = parse(Terms, req.body);
     res.json(await withTransaction(pool, db => acceptTerms(db, me(req), version)));
   });
-  router.get('/game/state', async (req, res) => {
+  router.get('/game/state', limiter(pool, { name: 'aviator-state', windowMs: 60_000, limit: 300, key: byUser, memory: true }), async (req, res) => {
     res.json(await gameState(pool, pool, me(req), services.now()));
   });
-  router.get('/game/history', async (_req, res) => {
+  router.get('/game/history', limiter(pool, { name: 'aviator-history', windowMs: 60_000, limit: 60, key: byUser, memory: true }), async (_req, res) => {
     res.json(await history(pool));
   });
   router.get('/game/verify/:id', async (req, res) => {

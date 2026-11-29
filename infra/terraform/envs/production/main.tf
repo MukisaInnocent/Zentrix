@@ -99,6 +99,34 @@ module "pexa" {
   livepay_nat_type = "instance"
   # Owner, 2026-11-01: open LivePay payments are checked every minute by paygate (paygate_watch_schedule) without
   # waking the database; the database wakes for a transaction only.
+
+  # Owner, 2026-11-30 (about 400 new members a day): the site-wide API Gateway cap was 50 requests a second, which
+  # about 20 open Aviator screens used up. It is only a safety cap; requests cost the same.
+  api_throttle_rate  = 500
+  api_throttle_burst = 1000
+
+  # Owner, 2026-11-30: email moves from Resend to Amazon SES. Until the move, this account's mailer sends with the
+  # new account's SES through its sender role (docs/MIGRATION.md, "Email"). Switch only after SES production access
+  # is granted there and a test email has arrived.
+  mail_provider = var.mail_provider
+  ses_role_arn  = var.ses_role_arn
+  ses_region    = "eu-west-1"
+}
+
+variable "mail_provider" {
+  description = "resend until SES is ready in the new account, then ses."
+  type        = string
+  default     = "resend"
+}
+
+variable "ses_role_arn" {
+  description = "The new account's SES sender role (output ses_sender_role_arn there)."
+  type        = string
+  default     = ""
+}
+
+output "mailer_role_arn" {
+  value = module.pexa.mailer_role_arn
 }
 
 output "site_url" {

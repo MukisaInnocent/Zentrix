@@ -29,8 +29,8 @@ output "database_endpoint" {
 }
 
 output "email_delivery" {
-  description = "resend: emails are sent; outbox: they appear on the staff Email outbox page."
-  value       = local.resend_enabled ? "resend" : "outbox"
+  description = "ses or resend: emails are sent; outbox: they appear on the staff Email outbox page."
+  value       = var.mail_provider == "ses" ? "ses" : local.resend_enabled ? "resend" : "outbox"
 }
 
 output "temporary_site_url" {
@@ -68,4 +68,22 @@ output "cloudflare_dns_table" {
 output "livepay_fixed_ip" {
   description = "The address to whitelist in LivePay (Developer Portal, IP Whitelist), or null without livepay_fixed_ip."
   value       = try(aws_eip.livepay[0].public_ip, null)
+}
+
+output "ses_dkim_records" {
+  description = "Easy DKIM CNAME records to add in Cloudflare (DNS only)."
+  value = var.ses_identity_enabled ? [
+    for t in aws_sesv2_email_identity.domain[0].dkim_signing_attributes[0].tokens :
+    { type = "CNAME", name = "${t}._domainkey.${var.ses_domain}", value = "${t}.dkim.amazonses.com" }
+  ] : []
+}
+
+output "ses_sender_role_arn" {
+  description = "Role the old account's mailer assumes to send with this account's SES (during the move)."
+  value       = length(aws_iam_role.ses_sender) > 0 ? aws_iam_role.ses_sender[0].arn : ""
+}
+
+output "mailer_role_arn" {
+  description = "The mailer's role (give it to the new account's ses_sender_role_arns during the move)."
+  value       = aws_iam_role.mailer.arn
 }
