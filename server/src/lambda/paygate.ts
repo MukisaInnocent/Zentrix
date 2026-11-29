@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { maintenanceMode } from '../lib/maintenance.js';
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createLogger } from '../lib/logger.js';
 import { expiredOutcome, LivePayClient, PAYGATE_COMMANDS, PAYGATE_RESULTS, type ProviderCommand, type ProviderOutcome } from '../providers/livepay.js';
@@ -83,6 +84,13 @@ async function saveBalance(bucket: string, now: Date): Promise<void> {
 }
 
 export async function handler(event: SqsEvent | WatchEvent): Promise<{ batchItemFailures: { itemIdentifier: string }[] } | { checked: number; forwarded: number }> {
+  // Full maintenance (account move): no command is sent and nothing is watched. Commands fail back to the queue and
+  // are retried; one that has become stale by then is never sent (expiredOutcome).
+  if (maintenanceMode() === 'full') {
+    if ('watch' in event) return { checked: 0, forwarded: 0 };
+    logger.warn({ records: event.Records.length }, 'maintenance: provider commands held back');
+    return { batchItemFailures: event.Records.map(r => ({ itemIdentifier: r.messageId })) };
+  }
   if ('watch' in event) return watch();
   const failures: { itemIdentifier: string }[] = [];
   for (const record of event.Records) {

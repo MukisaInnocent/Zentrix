@@ -78,3 +78,20 @@ export async function databaseFingerprint(pool: Pool): Promise<Fingerprint> {
 function quoteIdent(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
 }
+
+// Account move: proves the copied DATA_ENCRYPTION_KEY opens every stored authenticator secret (staff would be
+// locked out otherwise). Returns counts only; no secret leaves the function.
+export async function checkEncryptionKey(pool: Pool, key: Buffer): Promise<{ secrets: number; opened: number; failed: number }> {
+  const { openTotpSecret } = await import('../modules/auth/totp.js');
+  const { rows } = await pool.query<{ secret_ciphertext: Buffer }>('SELECT secret_ciphertext FROM totp_credentials');
+  let opened = 0;
+  for (const r of rows) {
+    try {
+      openTotpSecret(key, r.secret_ciphertext);
+      opened++;
+    } catch {
+      // counted below
+    }
+  }
+  return { secrets: rows.length, opened, failed: rows.length - opened };
+}

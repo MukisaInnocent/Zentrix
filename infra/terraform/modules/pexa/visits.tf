@@ -184,6 +184,7 @@ resource "aws_scheduler_schedule" "visits" {
   name                         = "${local.name}-visits"
   schedule_expression          = var.visits_schedule
   schedule_expression_timezone = "UTC"
+  state                        = local.schedules_state
   flexible_time_window {
     mode = "OFF"
   }

@@ -37,3 +37,16 @@ describe('database fingerprint', () => {
     expect(after.tables.users!.rows).toBe(before.tables.users!.rows);
   });
 });
+
+describe('encryption key check', () => {
+  it('opens stored authenticator secrets with the right key and not with another', async () => {
+    const { checkEncryptionKey } = await import('../../src/ops/fingerprint.js');
+    const { createStaff } = await import('../helpers/factories.js');
+    await createStaff(app, ['admin']);
+    const good = await checkEncryptionKey(app.owner, app.services.config.dataEncryptionKey);
+    expect(good.secrets).toBeGreaterThan(0);
+    expect(good).toMatchObject({ opened: good.secrets, failed: 0 });
+    const bad = await checkEncryptionKey(app.owner, Buffer.alloc(32, 7));
+    expect(bad).toMatchObject({ opened: 0, failed: bad.secrets });
+  });
+});

@@ -1,4 +1,5 @@
 import { DeleteObjectCommand, GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { maintenanceMode } from '../lib/maintenance.js';
 import { boot } from '../bootstrap.js';
 import { assertStartupGates } from '../config/gates.js';
 import { JOBS, runExclusive } from '../jobs/runner.js';
@@ -32,6 +33,9 @@ async function ready(): Promise<Services> {
 }
 
 export async function handler(event: JobEvent): Promise<{ job: string; ran: boolean }> {
+  // Full maintenance (account move): nothing may change the database. A paygate result left in S3 is applied after
+  // maintenance by paygate's watch, which reads the status again.
+  if (maintenanceMode() === 'full') return { job: 'maintenance', ran: false };
   const results = (event.Records ?? []).filter(r => r.s3?.object?.key?.startsWith(PAYGATE_RESULTS));
   if (results.length > 0) {
     const s = await ready();

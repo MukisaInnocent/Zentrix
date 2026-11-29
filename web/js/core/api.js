@@ -33,6 +33,17 @@ export function setUnauthorizedHandler(handler) {
   onUnauthorized = handler;
 }
 
+// Planned maintenance (owner, 2026-11-30): one banner at the top of the page with the server's message.
+function showMaintenance(message) {
+  if (typeof document === 'undefined' || document.getElementById('zx-maintenance')) return;
+  const bar = document.createElement('div');
+  bar.id = 'zx-maintenance';
+  bar.className = 'maintenance-banner';
+  bar.setAttribute('role', 'status');
+  bar.textContent = message;
+  document.body.prepend(bar);
+}
+
 export async function request(method, path, body, options = {}) {
   const headers = { Accept: 'application/json' };
   const unsafe = method !== 'GET' && method !== 'HEAD';
@@ -58,6 +69,7 @@ export async function request(method, path, body, options = {}) {
   const code = err.code ?? `http_${res.status}`;
   const message = has(`errors.${code}`) ? t(`errors.${code}`) : err.message ?? t('errors.unexpected', {}, 'Something went wrong.');
   const apiError = new ApiError(res.status, code, message, err.fields, err.requestId);
+  if (code === 'maintenance') showMaintenance(message);
   if (res.status === 401 && code === 'auth.required' && onUnauthorized && !options.noRedirect) onUnauthorized(apiError);
   throw apiError;
 }

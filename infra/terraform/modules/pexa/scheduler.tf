@@ -15,6 +15,11 @@ data "aws_iam_policy_document" "scheduler_assume" {
   }
 }
 
+locals {
+  # Full maintenance (and the new account's standby) disables every schedule, so nothing wakes the functions.
+  schedules_state = var.maintenance_mode == "full" ? "DISABLED" : "ENABLED"
+}
+
 resource "aws_iam_role" "scheduler" {
   name               = "${local.name}-scheduler"
   assume_role_policy = data.aws_iam_policy_document.scheduler_assume.json
@@ -46,6 +51,7 @@ resource "aws_scheduler_schedule" "jobs" {
   name                         = "${local.name}-${each.key}"
   schedule_expression          = each.value
   schedule_expression_timezone = "UTC"
+  state                        = local.schedules_state
   flexible_time_window {
     mode = "OFF"
   }
@@ -65,6 +71,7 @@ resource "aws_scheduler_schedule" "fxfetch" {
   name                         = "${local.name}-fxfetch"
   schedule_expression          = var.fx_fetch_schedule
   schedule_expression_timezone = "UTC"
+  state                        = local.schedules_state
   flexible_time_window {
     mode = "OFF"
   }
@@ -86,6 +93,7 @@ resource "aws_scheduler_schedule" "paygate_watch" {
   name                         = "${local.name}-paygate-watch"
   schedule_expression          = var.paygate_watch_schedule
   schedule_expression_timezone = "UTC"
+  state                        = local.schedules_state
   flexible_time_window {
     mode = "OFF"
   }

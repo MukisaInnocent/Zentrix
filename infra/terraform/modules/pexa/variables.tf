@@ -165,6 +165,16 @@ variable "mail_from" {
   default     = "Pexerearn <info@pexerearn.com>"
 }
 
+variable "maintenance_mode" {
+  description = "Planned maintenance (account move, docs/MIGRATION.md): off; api (the API answers 503, payments already at LivePay still finish); full (everything stops and every schedule is disabled; also the new account's standby before the switch)."
+  type        = string
+  default     = "off"
+  validation {
+    condition     = contains(["off", "api", "full"], var.maintenance_mode)
+    error_message = "maintenance_mode must be off, api or full."
+  }
+}
+
 variable "mail_provider" {
   description = "How the mailer sends: resend (RESEND_API_KEY in the app secret) or ses (Amazon SES; owner, 2026-11-30)."
   type        = string

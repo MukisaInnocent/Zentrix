@@ -132,6 +132,7 @@ resource "aws_lambda_function" "paygate" {
       LIVEPAY_ACCOUNT_NUMBER = try(local.app_secret.LIVEPAY_ACCOUNT_NUMBER, "")
       PAYGATE_S3_BUCKET      = aws_s3_bucket.outbox.bucket
       LOG_LEVEL              = "info"
+      MAINTENANCE_MODE       = var.maintenance_mode
     }
   }
   depends_on = [aws_cloudwatch_log_group.paygate, aws_iam_role_policy_attachment.paygate_logs, aws_iam_role_policy_attachment.paygate_vpc, terraform_data.livepay_guard, aws_route_table_association.egress]

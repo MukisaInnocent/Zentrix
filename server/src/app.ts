@@ -5,6 +5,7 @@ import { noStore, requestId, requestLog, sameOriginJson, securityHeaders } from 
 import { errorHandler } from './http/errors.js';
 import { limiter } from './http/rate-limit.js';
 import { notFound } from './lib/errors.js';
+import { MAINTENANCE_MESSAGE, maintenanceMode } from './lib/maintenance.js';
 import { WEB_DIR } from './lib/paths.js';
 import { adminRouter } from './modules/admin/routes.js';
 import { csrfProtection, loadSession } from './modules/auth/middleware.js';
@@ -50,6 +51,16 @@ export function createApp(services: Services): express.Express {
     } catch {
       res.status(503).json({ status: 'unavailable' });
     }
+  });
+
+  // Planned maintenance (lib/maintenance.ts): the API answers 503; in "api" the webhooks still work so payments
+  // already at LivePay finish; in "full" nothing gets through. Health checks always answer.
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const mode = maintenanceMode();
+    if (mode === 'off') return next();
+    if (mode === 'api' && req.method === 'POST' && req.path.startsWith('/webhooks/')) return next();
+    res.set('Retry-After', '600');
+    res.status(503).json({ error: { code: 'maintenance', message: MAINTENANCE_MESSAGE } });
   });
 
   // Server to server: Resend reports email delivery. Outside the session, CSRF and Origin checks; the signature on

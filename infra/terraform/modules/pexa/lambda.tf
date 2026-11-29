@@ -48,6 +48,7 @@ locals {
     LIVEPAY_WEBHOOK_URL         = "${local.public_origin}/api/webhooks/livepay"
     LIVEPAY_TRIAL               = tostring(var.livepay_trial)
     LOG_LEVEL                   = "info"
+    MAINTENANCE_MODE            = var.maintenance_mode
     # Viewer -> CloudFront -> API Gateway -> Lambda.
     TRUST_PROXY = "2"
   }
