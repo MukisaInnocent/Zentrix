@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#5b2bd6">
 <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/admin-aviator.css">
 <script src="/js/theme-init.js"></script>
 <script type="module" src="/js/app.js"></script>
 </head>
@@ -17,63 +18,121 @@
   <div class="zx-page-head">
     <div>
       <h1>Aviator</h1>
-      <p>The Aviator game's dashboard (the owner's project). Members play with real money (licence NLGRB-BMTOL-26-0290, Uganda) through an Aviator balance; lost stakes go to the house and winnings are paid from it. Figures are in the currency's main unit. There is no control to choose a round's crash point; the house limit ends a round only to keep the house money above its floor.</p>
+      <p>Profit, money in and out, and how members are doing. Days follow East Africa Time.</p>
     </div>
   </div>
 
   <div class="zx-tabs" role="tablist" aria-label="Aviator sections">
     <button class="zx-tab" type="button" role="tab" data-tab="overview" aria-selected="true">Overview</button>
-    <button class="zx-tab" type="button" role="tab" data-tab="money" aria-selected="false">Real money</button>
+    <button class="zx-tab" type="button" role="tab" data-tab="movements" aria-selected="false">Money in and out</button>
+    <button class="zx-tab" type="button" role="tab" data-tab="players" aria-selected="false">Players</button>
     <button class="zx-tab" type="button" role="tab" data-tab="live" aria-selected="false">Live round</button>
     <button class="zx-tab" type="button" role="tab" data-tab="rounds" aria-selected="false">Rounds</button>
-    <button class="zx-tab" type="button" role="tab" data-tab="players" aria-selected="false">Players</button>
-    <button class="zx-tab" type="button" role="tab" data-tab="transactions" aria-selected="false">Transactions</button>
+    <button class="zx-tab" type="button" role="tab" data-tab="house" aria-selected="false">House money</button>
     <button class="zx-tab" type="button" role="tab" data-tab="flags" aria-selected="false">Flags</button>
     <button class="zx-tab" type="button" role="tab" data-tab="settings" aria-selected="false">Game settings</button>
     <button class="zx-tab" type="button" role="tab" data-tab="audit" aria-selected="false">Audit</button>
   </div>
 
-  <section data-panel="overview" class="zx-stack-4">
-    <div class="zx-section-title">
-      <h2>Overview</h2>
-      <label class="zx-filters">Period
-        <select id="ov-days" class="zx-select">
-          <option value="1">24 hours</option><option value="7">7 days</option><option value="30" selected>30 days</option>
-          <option value="90">90 days</option><option value="365">1 year</option>
-        </select>
-      </label>
+  <div class="av-filters" id="av-filters">
+    <div class="zx-seg" id="av-period" role="group" aria-label="Period"></div>
+    <select id="av-currency" class="zx-select" aria-label="Currency" hidden></select>
+    <span id="av-live" class="zx-live"></span>
+  </div>
+
+  <section data-panel="overview" class="av-panel">
+    <div class="av-alerts" id="av-alerts"></div>
+    <div class="av-hero" id="av-hero"></div>
+    <div class="av-three">
+      <div class="av-card" id="av-in"></div>
+      <div class="av-card" id="av-out"></div>
+      <div class="av-card" id="av-held"></div>
     </div>
-    <div class="zx-kpis" id="ov-kpis"></div>
-    <div class="zx-card zx-stack-3">
-      <h3>By day (East Africa Time)</h3>
-      <div class="zx-table-wrap"><table class="zx-table">
-        <thead><tr><th scope="col">Day</th><th scope="col">Bets</th><th scope="col">Players</th><th scope="col">Staked</th><th scope="col">Paid out</th><th scope="col">House profit</th><th scope="col">Return</th></tr></thead>
-        <tbody id="ov-daily"></tbody>
-      </table></div>
+    <div class="av-card">
+      <div class="av-card__head"><h2>Members</h2><span class="zx-hint" id="av-people-note"></span></div>
+      <div id="av-people-bar"></div>
+      <div class="av-people" id="av-people"></div>
     </div>
-    <div class="zx-cols">
-      <div class="zx-card zx-stack-3">
-        <h3>Biggest wins</h3>
+    <div class="av-two">
+      <div class="av-card"><h2>Company profit over time</h2><div class="zx-chart" id="av-chart-profit"></div></div>
+      <div class="av-card"><h2>Money in and out over time</h2><div class="zx-chart" id="av-chart-flow"></div></div>
+    </div>
+    <div class="av-two">
+      <div class="av-card"><h2>Members who made the most profit</h2>
         <div class="zx-table-wrap"><table class="zx-table">
-          <thead><tr><th scope="col">Member</th><th scope="col">Bet</th><th scope="col">Cashed out</th><th scope="col">Profit</th><th scope="col">When</th></tr></thead>
-          <tbody id="ov-wins"></tbody>
+          <thead><tr><th scope="col">Member</th><th scope="col" class="av-num">Bets</th><th scope="col" class="av-num">Staked</th><th scope="col" class="av-num">Won</th><th scope="col" class="av-num">Profit</th></tr></thead>
+          <tbody id="av-winners"></tbody>
         </table></div>
       </div>
-      <div class="zx-card zx-stack-3">
-        <h3>Top winners and losers</h3>
+      <div class="av-card"><h2>Members who lost the most</h2>
         <div class="zx-table-wrap"><table class="zx-table">
-          <thead><tr><th scope="col">Member</th><th scope="col">Bets</th><th scope="col">Net</th></tr></thead>
-          <tbody id="ov-players"></tbody>
+          <thead><tr><th scope="col">Member</th><th scope="col" class="av-num">Bets</th><th scope="col" class="av-num">Staked</th><th scope="col" class="av-num">Won</th><th scope="col" class="av-num">Loss</th></tr></thead>
+          <tbody id="av-losers"></tbody>
         </table></div>
       </div>
+      <div class="av-card"><h2>Biggest single wins</h2>
+        <div class="zx-table-wrap"><table class="zx-table">
+          <thead><tr><th scope="col">Member</th><th scope="col" class="av-num">Bet</th><th scope="col" class="av-num">Cashed out</th><th scope="col" class="av-num">Profit</th><th scope="col">When</th></tr></thead>
+          <tbody id="av-wins"></tbody>
+        </table></div>
+      </div>
+      <div class="av-card" id="av-books"></div>
     </div>
   </section>
 
-  <section data-panel="money" class="zx-card zx-stack-3" hidden>
-    <h2>Real money</h2>
-    <p class="zx-hint">Per currency: whether Aviator plays for real money there, the house money and its floor, money members moved in and out, stakes, payouts and the company's result (what players lost minus what they won). House money comes from platform revenue and can go back to it, never below the floor. While the house is at or below its floor, bets are still taken and every such round ends at 1.00x (owner, 2026-11-20). One currency at a time for now.</p>
+  <section data-panel="movements" class="av-panel" hidden>
+    <div class="av-card">
+      <div class="av-card__head">
+        <h2>Money in and out</h2>
+        <span class="zx-row-actions">
+          <a class="zx-btn zx-btn--secondary zx-btn--sm" href="/api/admin/aviator/export/transactions.csv" data-admin-only>Export CSV</a>
+          <a class="zx-btn zx-btn--secondary zx-btn--sm" href="/api/admin/aviator/export/bets.csv" data-admin-only>Export bets</a>
+        </span>
+      </div>
+      <div class="av-toolbar">
+        <div class="zx-seg" id="mv-kind" role="group" aria-label="Kind"></div>
+        <input id="mv-q" class="zx-input" type="search" placeholder="Search by username" aria-label="Search by username" maxlength="40">
+      </div>
+      <div class="zx-table-wrap"><table class="zx-table">
+        <thead><tr><th scope="col">When</th><th scope="col">Member</th><th scope="col">What</th><th scope="col" class="av-num">Amount</th><th scope="col" class="av-num">Charges</th><th scope="col">Status</th><th scope="col">Reference</th></tr></thead>
+        <tbody id="mv-rows"></tbody>
+      </table></div>
+      <div class="zx-pager" id="mv-pager"></div>
+    </div>
+    <div class="av-card" id="demo-card" hidden>
+      <h2>Old demo-credit requests</h2>
+      <p class="zx-hint">From before real money. Approving or rejecting them moves no money.</p>
+      <div class="zx-table-wrap"><table class="zx-table">
+        <thead><tr><th scope="col">Date</th><th scope="col">Member</th><th scope="col">Type</th><th scope="col" class="av-num">Credits</th><th scope="col"></th></tr></thead>
+        <tbody id="demo-rows"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section data-panel="players" class="av-panel" hidden>
+    <div class="av-card">
+      <h2>Players</h2>
+      <div class="av-toolbar">
+        <div class="zx-seg" id="pl-outcome" role="group" aria-label="Members to show"></div>
+        <input id="pl-q" class="zx-input" type="search" placeholder="Search by username" aria-label="Search players by username" maxlength="40">
+        <select id="pl-sort" class="zx-select" aria-label="Order">
+          <option value="recent">Latest bet first</option><option value="won">Most profit first</option><option value="lost">Biggest loss first</option>
+          <option value="in">Most money in first</option><option value="out">Most money out first</option><option value="balance">Largest balance first</option>
+        </select>
+      </div>
+      <div class="zx-table-wrap"><table class="zx-table">
+        <thead><tr><th scope="col">Member</th><th scope="col" class="av-num">Deposited</th><th scope="col" class="av-num">Transferred in</th><th scope="col" class="av-num">Bets won</th><th scope="col" class="av-num">Staked</th><th scope="col" class="av-num">Won</th><th scope="col" class="av-num">Profit or loss</th><th scope="col" class="av-num">Taken out</th><th scope="col" class="av-num">Balance now</th><th scope="col">Last bet</th></tr></thead>
+        <tbody id="pl-rows"></tbody>
+      </table></div>
+      <div class="zx-pager" id="pl-pager"></div>
+    </div>
+  </section>
+
+  <section data-panel="house" class="zx-card zx-stack-3" hidden>
+    <h2>House money</h2>
+    <p class="zx-hint">Lost stakes go to the house and winnings are paid from it. House money comes from platform revenue and can go back to it, never below the floor. While the house is at or below its floor, bets are still taken and every such round ends at 1.00x. One currency plays at a time. Licence NLGRB-BMTOL-26-0290 (Uganda).</p>
     <div class="zx-table-wrap"><table class="zx-table">
-      <thead><tr><th scope="col">Currency</th><th scope="col">Status</th><th scope="col">House money</th><th scope="col">Floor</th><th scope="col">Members' Aviator balances</th><th scope="col">Moved in</th><th scope="col">Moved out</th><th scope="col">Staked</th><th scope="col">Paid out</th><th scope="col">In flight</th><th scope="col">Company result</th><th scope="col"></th></tr></thead>
+      <thead><tr><th scope="col">Currency</th><th scope="col">Status</th><th scope="col" class="av-num">House money</th><th scope="col" class="av-num">Floor</th><th scope="col" class="av-num">Members' balances</th><th scope="col" class="av-num">Bets in the air</th><th scope="col" class="av-num">Profit so far</th><th scope="col"></th></tr></thead>
       <tbody id="money-rows"></tbody>
     </table></div>
   </section>
@@ -94,32 +153,6 @@
     <div class="zx-table-wrap"><table class="zx-table">
       <thead><tr><th scope="col">Round</th><th scope="col">Started</th><th scope="col">Status</th><th scope="col">Crash point</th><th scope="col">Bets</th><th scope="col">Staked</th><th scope="col">Paid out</th><th scope="col">House profit</th><th scope="col"></th></tr></thead>
       <tbody id="rounds-rows"></tbody>
-    </table></div>
-  </section>
-
-  <section data-panel="players" class="zx-card zx-stack-3" hidden>
-    <div class="zx-section-title">
-      <h2>Players</h2>
-      <input id="players-q" class="zx-input" type="search" placeholder="Search by username" aria-label="Search players by username" maxlength="40">
-    </div>
-    <div class="zx-table-wrap"><table class="zx-table">
-      <thead><tr><th scope="col">Member</th><th scope="col">Account</th><th scope="col">Aviator balance</th><th scope="col">Bets</th><th scope="col">Staked</th><th scope="col">Paid out</th><th scope="col">Net</th><th scope="col">Last bet</th><th scope="col"></th></tr></thead>
-      <tbody id="players-rows"></tbody>
-    </table></div>
-  </section>
-
-  <section data-panel="transactions" class="zx-card zx-stack-3" hidden>
-    <div class="zx-section-title">
-      <h2>Money moved in and out</h2>
-      <span class="zx-row-actions">
-        <a class="zx-btn zx-btn--secondary zx-btn--sm" href="/api/admin/aviator/export/transactions.csv" data-admin-only>Export CSV</a>
-        <a class="zx-btn zx-btn--secondary zx-btn--sm" href="/api/admin/aviator/export/bets.csv" data-admin-only>Export bets</a>
-      </span>
-    </div>
-    <p class="zx-hint">Members move money into Aviator from their deposit and main balances, and out to their main balance, at once. Older demo-credit requests can still be approved or rejected; they move no money.</p>
-    <div class="zx-table-wrap"><table class="zx-table">
-      <thead><tr><th scope="col">Date</th><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Reason</th><th scope="col">Balance after</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
-      <tbody id="tx-rows"></tbody>
     </table></div>
   </section>
 
@@ -144,7 +177,7 @@
         <div class="zx-field"><label for="s-growth">Climb speed (multiplier growth per second)</label><input id="s-growth" name="growth_rate" class="zx-input" type="number" min="1.01" max="1.5" step="0.01" required><span class="zx-hint">1.01 to 1.5</span></div>
         <div class="zx-field"><label for="s-edge">House edge (%)</label><input id="s-edge" name="house_edge_percent" class="zx-input" type="number" min="0" max="20" step="0.01" required><span class="zx-hint">0 to 20. Members get back 100% minus this on average.</span></div>
       </div>
-      <p class="zx-hint">House money, its floor and the currencies that play are on the Real money tab. There is no minimum or maximum bet.</p>
+      <p class="zx-hint">House money, its floor and the currencies that play are on the House money tab. There is no minimum or maximum bet.</p>
       <label class="zx-check"><input id="s-paused" name="paused" type="checkbox"> Pause the game (no new rounds start once the current one ends)</label>
       <div class="zx-field"><label for="s-message">Message for members while paused</label><input id="s-message" name="pause_message" class="zx-input" type="text" maxlength="200"></div>
       <p class="zx-hint" id="s-updated"></p>

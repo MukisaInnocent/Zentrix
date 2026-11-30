@@ -9,10 +9,11 @@ import type { Services } from '../../services.js';
 import { audit } from '../audit/audit.js';
 import { requireAuth, requireStaff } from '../auth/middleware.js';
 import { idempotent } from '../ledger/idempotency.js';
+import { dashboard, MOVE_KINDS, movements, OUTCOMES, PERIODS, PLAYER_SORTS, players } from './dashboard.js';
 import { moneyOverview, moveHouse, setCurrency, transfer, walletBalance } from './money.js';
 import {
-  acceptTerms, adjustBalance, auditTrail, cashout, exportCsv, flags, gameState, getSettings, history, listPlayers, listRequests, listRounds,
-  live, placeBet, playerDetail, processRequest, reports, roundDetail, settingsView, transactions, termsStatus, updateSettings, verify,
+  acceptTerms, adjustBalance, auditTrail, cashout, exportCsv, flags, gameState, getSettings, history, listRequests, listRounds,
+  live, placeBet, playerDetail, processRequest, roundDetail, settingsView, transactions, termsStatus, updateSettings, verify,
 } from './service.js';
 
 // Aviator (owner's project, 2026-11-06; updated 2026-11-06, later). The same endpoints as the project's /api/game and
@@ -31,6 +32,11 @@ const Settings = z.strictObject({
   bankroll: z.union([z.string(), z.number(), z.null()]).optional(), bankroll_floor: z.union([z.string(), z.number()]).optional(),
 });
 const Currency = z.string().regex(/^[A-Z]{3}$/);
+const filter = { currency: Currency.or(z.literal('')).default(''), period: z.enum(PERIODS).default('all') };
+const list = { q: z.string().trim().max(40).default(''), page: z.coerce.number().int().min(1).max(10_000).default(1) };
+const Filter = z.strictObject(filter);
+const MovesFilter = z.strictObject({ ...filter, ...list, kind: z.enum(['all', ...MOVE_KINDS]).default('all') });
+const PlayersFilter = z.strictObject({ ...filter, ...list, outcome: z.enum(OUTCOMES).default('all'), sort: z.enum(PLAYER_SORTS).default('recent') });
 const CurrencySettings = z.strictObject({ enabled: z.boolean().optional(), floor: z.union([z.string(), z.number()]).optional() });
 const HouseMove = z.strictObject({ currency: Currency, direction: z.enum(['fund', 'return']), amount: z.union([z.string(), z.number()]), reason: z.string().max(200) });
 const Adjust = z.strictObject({ mode: z.enum(['add', 'subtract', 'set']), amount: z.union([z.string(), z.number()]), reason: z.string().max(200) });
@@ -108,9 +114,14 @@ export function aviatorAdminRouter(services: Services): Router {
   const VIEW = requireStaff('admin', 'support', 'finance');
   const EDIT = requireStaff('admin');
 
-  router.get('/reports', VIEW, async (req, res) => {
-    const days = Math.min(365, Math.max(1, Number.parseInt(q(req.query.days, '30'), 10) || 30));
-    res.json(await reports(pool, days));
+  // Owner, 2026-11-30: profit, money in and out, and members in profit and loss, per period and currency.
+  router.get('/dashboard', VIEW, async (req, res) => {
+    const f = parse(Filter, req.query);
+    res.json(await dashboard(pool, f.currency, f.period, services.now()));
+  });
+  router.get('/movements', VIEW, async (req, res) => {
+    const f = parse(MovesFilter, req.query);
+    res.json(await movements(pool, f.currency, f.period, f.kind, f.q, f.page, services.now()));
   });
   router.get('/live', VIEW, async (_req, res) => {
     res.json(await live(pool, services.now()));
@@ -125,7 +136,8 @@ export function aviatorAdminRouter(services: Services): Router {
     res.json(await roundDetail(pool, id.data));
   });
   router.get('/players', VIEW, async (req, res) => {
-    res.json({ players: await listPlayers(pool, q(req.query.q).trim().slice(0, 40)) });
+    const f = parse(PlayersFilter, req.query);
+    res.json(await players(pool, f.currency, f.period, f.outcome, f.sort, f.q, f.page, services.now()));
   });
   const userOf = async (raw: unknown) => {
     const id = Id.safeParse(raw);

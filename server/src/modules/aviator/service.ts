@@ -4,6 +4,7 @@ import type { Db } from '../../db/sql.js';
 import { maybeOne, one, rows } from '../../db/sql.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { balanceOf, InsufficientFundsError, move, post } from '../ledger/ledger.js';
+import { memberMovements, movementsCsv } from './dashboard.js';
 import {
   currencyConfig, fromHundredths, houseAccount, major, parseMoney, playCurrency, requireCurrency, toHundredths, UNAVAILABLE, walletAccount,
 } from './money.js';
@@ -481,46 +482,6 @@ function totals(row: { bets: string; staked: string | null; paid: string | null;
 }
 const TOTALS_SQL = `count(*) AS bets, sum(amount) AS staked, sum(payout) AS paid, count(*) FILTER (WHERE result = 'win') AS wins`;
 
-// Overview (the project's reports): staked, paid out, house profit, actual against target return, daily figures,
-// biggest wins, top winners and losers, over 1 to 365 days.
-export async function reports(db: Db, days: number) {
-  const s = await getSettings(db);
-  const since = `now() - make_interval(days => $1)`;
-  const t = await one<{ bets: string; staked: string | null; paid: string | null; wins: string; players: string }>(db,
-    `SELECT ${TOTALS_SQL}, count(DISTINCT user_id) AS players FROM aviator_bets WHERE ${SETTLED} AND created_at >= ${since}`, [days]);
-  const extra = await one<{ rounds: string; deposits: string | null; withdrawals: string | null }>(db,
-    `SELECT (SELECT count(*) FROM aviator_rounds WHERE status = 'crashed' AND start_time >= ${since}) AS rounds,
-            (SELECT sum(amount) FROM aviator_requests WHERE kind = 'deposit' AND currency_code IS NOT NULL AND created_at >= ${since}) AS deposits,
-            (SELECT sum(amount) FROM aviator_requests WHERE kind = 'withdrawal' AND currency_code IS NOT NULL AND created_at >= ${since}) AS withdrawals`, [days]);
-  const daily = await rows<{ day: string; bets: string; staked: string | null; paid: string | null; wins: string; players: string }>(db,
-    `SELECT to_char((created_at AT TIME ZONE 'Africa/Kampala')::date, 'YYYY-MM-DD') AS day, ${TOTALS_SQL}, count(DISTINCT user_id) AS players
-     FROM aviator_bets WHERE ${SETTLED} AND created_at >= ${since} GROUP BY 1 ORDER BY 1 DESC`, [days]);
-  const biggest = await rows<{ id: string; username: string; amount: string; multiplier: number; payout: string; created_at: Date }>(db,
-    `SELECT b.id, u.username, b.amount, b.multiplier, b.payout, b.created_at FROM aviator_bets b JOIN users u ON u.id = b.user_id
-     WHERE b.result = 'win' AND b.currency_code IS NOT NULL AND b.created_at >= ${since} ORDER BY b.payout - b.amount DESC LIMIT 10`, [days]);
-  const players = (order: 'DESC' | 'ASC') => rows<{ public_id: string; username: string; bets: string; staked: string; paid: string }>(db,
-    `SELECT u.public_id, u.username, count(*) AS bets, sum(b.amount) AS staked, sum(b.payout) AS paid
-     FROM aviator_bets b JOIN users u ON u.id = b.user_id WHERE ${settled('b.')} AND b.created_at >= ${since}
-     GROUP BY u.id ORDER BY sum(b.payout) - sum(b.amount) ${order} LIMIT 10`, [days]);
-  const playerView = (p: { public_id: string; username: string; bets: string; staked: string; paid: string }) => ({
-    userId: p.public_id, username: p.username, bets: Number(p.bets), staked: credits(p.staked), paid: credits(p.paid), net: credits(num(p.paid) - num(p.staked)),
-  });
-  return {
-    days,
-    totals: {
-      ...totals(t), players: Number(t.players), rounds: Number(extra.rounds),
-      deposits: credits(num(extra.deposits)), withdrawals: credits(num(extra.withdrawals)), target_rtp: Math.round((1 - s.house_edge) * 10_000) / 10_000,
-    },
-    daily: daily.map(d => ({ date: d.day, ...totals(d), players: Number(d.players) })),
-    biggest_wins: biggest.map(b => ({
-      bet_id: Number(b.id), username: b.username, amount: credits(b.amount), multiplier: Math.round(b.multiplier * 100) / 100,
-      payout: credits(b.payout), profit: credits(num(b.payout) - num(b.amount)), date: b.created_at.toISOString(),
-    })),
-    top_winners: (await players('DESC')).map(playerView),
-    top_losers: (await players('ASC')).map(playerView),
-  };
-}
-
 async function roundStats(db: Db, ids: string[]) {
   if (!ids.length) return new Map<string, { bets: number; staked: number; paid: number; wins: number }>();
   const list = await rows<{ round_id: string; bets: string; staked: string; paid: string; wins: string }>(db,
@@ -573,23 +534,6 @@ export async function live(db: Db, now: Date) {
   return { round: summary, paused: s.paused, bets, players_in_flight: bets.filter(b => b.result === 'pending').length };
 }
 
-// Players: members who have an Aviator wallet or bets, with search by username.
-export async function listPlayers(db: Db, q: string) {
-  const list = await rows<{ public_id: string; username: string; status: string; balance: string; bets: string; staked: string | null; paid: string | null; last_bet: Date | null }>(db,
-    `SELECT u.public_id, u.username, u.status, (w.balance_minor * 10 ^ (2 - c.exponent))::bigint AS balance,
-            (SELECT count(*) FROM aviator_bets b WHERE b.user_id = u.id AND b.currency_code IS NOT NULL) AS bets,
-            (SELECT sum(amount) FROM aviator_bets b WHERE b.user_id = u.id AND ${settled('b.')}) AS staked,
-            (SELECT sum(payout) FROM aviator_bets b WHERE b.user_id = u.id AND ${settled('b.')}) AS paid,
-            (SELECT max(created_at) FROM aviator_bets b WHERE b.user_id = u.id AND b.currency_code IS NOT NULL) AS last_bet
-     FROM accounts w JOIN users u ON u.id = w.user_id JOIN currencies c ON c.code = w.currency_code
-     WHERE w.kind = 'member_aviator' AND ($1 = '' OR u.username ILIKE '%' || $1 || '%')
-     ORDER BY last_bet DESC NULLS LAST, u.username LIMIT 200`, [q.replace(/[%_\\]/g, m => `\\${m}`)]);
-  return list.map(p => ({
-    userId: p.public_id, username: p.username, status: p.status, balance: credits(p.balance), bets: Number(p.bets),
-    staked: credits(num(p.staked)), paid: credits(num(p.paid)), net: credits(num(p.paid) - num(p.staked)), lastBet: p.last_bet,
-  }));
-}
-
 export async function playerDetail(db: Db, userId: number) {
   const u = await one<{ public_id: string; username: string; status: string; created_at: Date }>(db, 'SELECT public_id, username, status, created_at FROM users WHERE id = $1', [userId]);
   const bal = await maybeOne<{ balance: string }>(db,
@@ -599,9 +543,6 @@ export async function playerDetail(db: Db, userId: number) {
     `SELECT ${TOTALS_SQL}, max(multiplier) FILTER (WHERE result = 'win') AS best FROM aviator_bets WHERE user_id = $1 AND ${SETTLED}`, [userId]);
   const bets = await rows<{ id: string; round_id: string; amount: string; result: string; multiplier: number; payout: string; created_at: Date }>(db,
     'SELECT id, round_id, amount, result, multiplier, payout, created_at FROM aviator_bets WHERE user_id = $1 AND currency_code IS NOT NULL ORDER BY id DESC LIMIT 50', [userId]);
-  const moves = await rows<{ kind: string; amount: string; status: string; balance_before: string | null; balance_after: string | null; reason: string | null; created_at: Date; staff: string | null }>(db,
-    `SELECT r.kind, r.amount, r.status, r.balance_before, r.balance_after, r.reason, r.created_at, s.username AS staff
-     FROM aviator_requests r LEFT JOIN users s ON s.id = r.decided_by WHERE r.user_id = $1 AND r.currency_code IS NOT NULL ORDER BY r.id DESC LIMIT 50`, [userId]);
   const stats = totals(t);
   return {
     user: { id: u.public_id, username: u.username, status: u.status, createdAt: u.created_at, balance: credits(bal?.balance ?? '0') },
@@ -610,11 +551,7 @@ export async function playerDetail(db: Db, userId: number) {
       id: Number(b.id), round_id: Number(b.round_id), amount: credits(b.amount), result: b.result,
       multiplier: Math.round((b.multiplier || 0) * 100) / 100, payout: credits(b.payout), date: b.created_at.toISOString(),
     })),
-    transactions: moves.map(m => ({
-      type: m.kind, amount: credits(m.amount), status: m.status, reason: m.reason ?? '', staff: m.staff ?? '',
-      before: m.balance_before === null ? null : credits(m.balance_before), after: m.balance_after === null ? null : credits(m.balance_after),
-      date: m.created_at.toISOString(),
-    })),
+    transactions: await memberMovements(db, userId),
   };
 }
 
@@ -670,12 +607,8 @@ export async function exportCsv(db: Db, kind: string): Promise<{ csv: string; ro
       return [r.id, r.status, r.start_time, s.crash_point, s.bets, s.staked, s.paid, s.house_profit, s.house_edge_percent, r.hash, r.status === 'crashed' ? r.server_seed : null];
     });
   } else if (kind === 'transactions') {
-    header = ['type', 'username', 'currency', 'amount', 'status', 'balance_before', 'balance_after', 'reason', 'created_at'];
-    data = (await rows<{ kind: string; username: string; currency_code: string; amount: string; status: string; balance_before: string | null; balance_after: string | null; reason: string | null; created_at: Date }>(db,
-      `SELECT r.kind, u.username, r.currency_code, r.amount, r.status, r.balance_before, r.balance_after, r.reason, r.created_at FROM aviator_requests r JOIN users u ON u.id = r.user_id
-       WHERE r.currency_code IS NOT NULL ORDER BY r.id DESC LIMIT $1`, [EXPORT_LIMIT]))
-      .map(t => [t.kind === 'deposit' ? 'moved_in' : t.kind === 'withdrawal' ? 'moved_out' : t.kind, t.username, t.currency_code, creditText(t.amount), t.status,
-        t.balance_before && creditText(t.balance_before), t.balance_after && creditText(t.balance_after), t.reason, t.created_at]);
+    header = ['type', 'username', 'currency', 'amount', 'charge', 'status', 'reference', 'date'];
+    data = await movementsCsv(db, EXPORT_LIMIT);
   } else {
     return null;
   }
