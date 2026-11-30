@@ -115,6 +115,23 @@ module "pexa" {
   mail_provider = var.mail_provider
   ses_role_arn  = var.ses_role_arn
   ses_region    = "eu-west-1"
+
+  # Account move (docs/MIGRATION.md): the temporary database copy helper, on only for the rehearsal and the move.
+  maintenance_mode    = var.maintenance_mode
+  db_move_helper      = var.db_move_helper
+  db_move_bucket_name = "pexa-production-db-move-886963103011"
+}
+
+variable "maintenance_mode" {
+  description = "off; api (move day stage 1: the API answers 503, LivePay payments in flight finish); full (stage 2: everything stops)."
+  type        = string
+  default     = "off"
+}
+
+variable "db_move_helper" {
+  description = "Run the temporary database copy helper (rehearsal and move day only)."
+  type        = bool
+  default     = false
 }
 
 variable "mail_provider" {

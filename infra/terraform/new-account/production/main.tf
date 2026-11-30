@@ -101,6 +101,12 @@ variable "ses_sender_role_arns" {
   default     = ["arn:aws:iam::931115508621:role/pexa-production-mailer"]
 }
 
+variable "db_move_helper" {
+  description = "Run the temporary database copy helper (rehearsal and move day only)."
+  type        = bool
+  default     = false
+}
+
 variable "rds_instance_class" {
   description = "db.t4g.micro, or db.t4g.small if the rehearsal load test needs it."
   type        = string
@@ -142,6 +148,13 @@ module "pexa" {
   # About 400 new members a day (owner, 2026-11-30).
   api_throttle_rate  = 500
   api_throttle_burst = 1000
+
+  # Account move: the private transfer bucket for the database copy (the old account's helper writes to it) and the
+  # temporary copy helper (db-move.tf, infra/scripts/db-move.ps1).
+  db_move_bucket           = true
+  db_move_bucket_name      = "pexa-production-db-move-886963103011"
+  db_move_writer_role_arns = ["arn:aws:iam::931115508621:role/pexa-production-db-move"]
+  db_move_helper           = var.db_move_helper
 
   # Email through Amazon SES in this account (owner, 2026-11-30).
   mail_provider        = "ses"
