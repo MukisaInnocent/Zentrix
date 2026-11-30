@@ -149,6 +149,13 @@ module "pexa" {
   ses_sender_role_arns = var.ses_sender_role_arns
 }
 
+# The SES domain was created by hand on 2026-11-30 so production access could be requested at once; Terraform takes
+# it over here (its Easy DKIM records are already in Cloudflare and verified).
+import {
+  to = module.pexa.aws_sesv2_email_identity.domain[0]
+  id = "pexerearn.com"
+}
+
 output "site_url" {
   value = module.pexa.site_url
 }
