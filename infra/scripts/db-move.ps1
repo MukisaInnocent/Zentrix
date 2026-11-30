@@ -5,12 +5,14 @@
 #
 #   .\infra\scripts\db-move.ps1 dump              old account: dump to the transfer bucket, prints the dump name
 #   .\infra\scripts\db-move.ps1 restore <name>    new account: restore that dump into the EMPTY new database
-#   .\infra\scripts\db-move.ps1 reset-new         new account: drop and recreate the new database (rehearsal only)
+#   .\infra\scripts\db-move.ps1 reset-new [-Confirm RESET]   new account: drop and recreate the new database (rehearsal only)
 #
 # Then, on the new account: the migrate function's "migrate", "check-keys" and "fingerprint".
 param(
   [Parameter(Mandatory = $true)][ValidateSet('dump', 'restore', 'reset-new')][string]$Action,
-  [string]$Name
+  [string]$Name,
+  # reset-new only: pass RESET to confirm without the prompt.
+  [string]$Confirm
 )
 $ErrorActionPreference = 'Stop'
 $region = 'eu-west-1'
@@ -70,12 +72,12 @@ switch ($Action) {
     Invoke-Helper $old ($connect + @"
 
 F=/var/tmp/$file
+trap 'shred -u "`$F" 2>/dev/null || true' EXIT
 pg_dump -Fc -Z 6 -f "`$F"
 SHA=`$(sha256sum "`$F" | cut -d' ' -f1)
 echo "dump: $file size: `$(stat -c %s "`$F") bytes sha256: `$SHA"
 pg_restore -l "`$F" | grep -c 'TABLE DATA' | sed 's/^/tables with data: /'
 aws s3 cp "`$F" "s3://$bucket/$file" --sse AES256 --metadata sha256=`$SHA --only-show-errors
-shred -u "`$F"
 echo "uploaded to s3://$bucket/$file"
 "@)
     "Next: .\infra\scripts\db-move.ps1 restore $file"
@@ -86,24 +88,25 @@ echo "uploaded to s3://$bucket/$file"
     Invoke-Helper $new ($connect + @"
 
 F=/var/tmp/$Name
+trap 'shred -u "`$F" 2>/dev/null || true; rm -f /var/tmp/restore.list' EXIT
 aws s3 cp "s3://$bucket/$Name" "`$F" --only-show-errors
 WANT=`$(aws s3api head-object --bucket $bucket --key $Name --query Metadata.sha256 --output text)
 GOT=`$(sha256sum "`$F" | cut -d' ' -f1)
-[ "`$WANT" = "`$GOT" ] || { echo "sha256 mismatch: `$WANT vs `$GOT"; shred -u "`$F"; exit 1; }
+[ "`$WANT" = "`$GOT" ] || { echo "sha256 mismatch: `$WANT vs `$GOT"; exit 1; }
 echo "sha256 ok: `$GOT"
 N=`$(psql -tAc "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
-[ "`$N" = "0" ] || { echo "The new database is not empty (`$N tables). Nothing restored."; shred -u "`$F"; exit 1; }
-psql -v ON_ERROR_STOP=1 -c "DO `$`$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'zentrix_app') THEN CREATE ROLE zentrix_app NOLOGIN; END IF; END `$`$;" -c "GRANT zentrix_app TO CURRENT_USER;"
+[ "`$N" = "0" ] || { echo "The new database is not empty (`$N tables). Nothing restored."; exit 1; }
+[ "`$(psql -tAc "SELECT count(*) FROM pg_roles WHERE rolname = 'zentrix_app'")" = "1" ] || psql -v ON_ERROR_STOP=1 -c "CREATE ROLE zentrix_app NOLOGIN;"
+psql -v ON_ERROR_STOP=1 -c "GRANT zentrix_app TO CURRENT_USER;"
 pg_restore -l "`$F" | grep -v -E 'EXTENSION - plpgsql|COMMENT - EXTENSION plpgsql|COMMENT - SCHEMA public' > /var/tmp/restore.list
 pg_restore --exit-on-error --single-transaction -L /var/tmp/restore.list -d "`$PGDATABASE" "`$F"
-shred -u "`$F"; rm -f /var/tmp/restore.list
 echo "restored; tables now: `$(psql -tAc "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")"
 "@)
     'Next, on the new account migrate function: migrate (nothing pending), check-keys, fingerprint.'
   }
   'reset-new' {
     Assert-Account $new
-    $answer = Read-Host 'This DELETES the database in the NEW account (886963103011) only. Type RESET to go on'
+    $answer = if ($Confirm) { $Confirm } else { Read-Host 'This DELETES the database in the NEW account (886963103011) only. Type RESET to go on' }
     if ($answer -ne 'RESET') { throw 'Cancelled.' }
     Invoke-Helper $new ($connect + @'
 

@@ -12,6 +12,10 @@ resource "aws_sesv2_configuration_set" "mail" {
   reputation_options {
     reputation_metrics_enabled = true
   }
+  # SES fills in a default delivery block (max_delivery_seconds = 0) that Terraform would otherwise remove each run.
+  lifecycle {
+    ignore_changes = [delivery_options]
+  }
 }
 
 resource "aws_sesv2_email_identity" "domain" {
