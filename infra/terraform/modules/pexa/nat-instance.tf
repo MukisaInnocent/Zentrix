@@ -105,7 +105,12 @@ resource "aws_instance" "nat" {
     set -uo pipefail
     echo 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-nat.conf
     sysctl --system
-    for i in $(seq 1 30); do command -v nft && break; dnf install -y nftables && break; sleep 10; done
+    # 2026-11-30: dnf alone was killed for lack of memory on the t4g.nano (exit 137; the package metadata had grown),
+    # so the NAT came up without nftables and forwarded nothing. A 1 GB swap file first.
+    if [ ! -f /swapfile ]; then fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
+    swapon /swapfile || true
+    for i in $(seq 1 30); do command -v nft && break; dnf install -y --disablerepo=kernel-livepatch --setopt=install_weak_deps=False nftables && break; sleep 10; done
+    command -v nft || { echo "nftables could not be installed: this NAT forwards nothing" >&2; exit 1; }
     IFACE=$(ip route show default | awk '{print $5; exit}')
     cat > /etc/sysconfig/nftables.conf <<EOF
     flush ruleset
