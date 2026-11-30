@@ -73,4 +73,21 @@ describe('overall balance', () => {
     const support = await loginStaff(app, await createStaff(app, ['support']));
     expect((await support.get('/api/admin/overall-balance')).status).toBe(403);
   });
+
+  // Owner, 2026-11-30: deposits straight into Aviator are money received from members too, not "other".
+  it('counts direct Aviator deposits as received', async () => {
+    const figures = async () => (await finance.get<Body>('/api/admin/overall-balance')).body.currencies.find((c: Body) => c.currency === 'UGX').figures as Record<string, string>;
+    const before = await figures();
+    await app.owner.query(`UPDATE aviator_currencies SET enabled = true WHERE currency_code = 'UGX'`);
+    await app.owner.query(
+      `INSERT INTO payment_channels (code, name, country_code, currency_code, account_name, account_number) VALUES ('mtn_test', 'MTN', 'UG', 'UGX', 'PEXEREARN TEST', '000222')`);
+    const m = await registerMember(app);
+    const d = await m.client.post<Body>('/api/payments/deposits', { channel: 'mtn_test', senderPhone: m.input.phone, providerTxnId: `TX${randomUUID().slice(0, 8)}`, purpose: 'aviator', amount: '40000' }, key());
+    expect(d.status, JSON.stringify(d.body)).toBe(201);
+    const after = await figures();
+    expect(Number(after.received) - Number(before.received)).toBe(40000);
+    expect(after.other).toBe(before.other);
+    expect(Number(after.owedToMembers) - Number(before.owedToMembers)).toBe(40000);
+    expect(after.position).toBe(before.position);
+  });
 });

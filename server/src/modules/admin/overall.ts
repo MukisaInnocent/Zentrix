@@ -15,7 +15,7 @@ import { convert } from '../fx/service.js';
 // Cash figures come from the ledger's payment_clearing accounts (one per payment method), by transaction kind:
 // money in is a debit there, money out a credit.
 
-const RECEIVED = ['activation_fee', 'deposit'];
+const RECEIVED = ['activation_fee', 'deposit', 'aviator_deposit'];
 const FIGURES = ['received', 'ownerIn', 'withdrawn', 'providerCharges', 'ownerOut', 'other', 'withdrawalFees', 'referralRewards',
   'ledgerHeld', 'actualHeld', 'owedToMembers', 'position'] as const;
 type Figure = (typeof FIGURES)[number];
