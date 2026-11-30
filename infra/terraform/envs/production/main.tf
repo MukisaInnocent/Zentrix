@@ -91,7 +91,9 @@ module "pexa" {
   # 2 November 2026 00:00 EAT; take it off there first, then set true here and apply again.
   site_domain        = "pexerearn.com"
   api_domain         = "api.pexerearn.com"
-  custom_domain_live = true
+  # Account move (owner, 2026-11-30): the names moved to the new account (886963103011). This old account no longer
+  # holds pexerearn.com or api.pexerearn.com.
+  custom_domain_live = false
 
   # LivePay (docs/LIVEPAY.md) with the fixed IP LivePay whitelists; the NAT gateway (about USD 35 a month) must run
   # for payments to go through.
@@ -122,10 +124,12 @@ module "pexa" {
   db_move_bucket_name = "pexa-production-db-move-886963103011"
 }
 
+# Account move (owner, 2026-11-30): this OLD account is frozen for good after the move; the site runs in the new
+# account (886963103011). Never set this back to "off" here: two live copies would move money twice.
 variable "maintenance_mode" {
-  description = "off; api (move day stage 1: the API answers 503, LivePay payments in flight finish); full (stage 2: everything stops)."
+  description = "full: frozen for good (the site moved to the new account on 2026-11-30)."
   type        = string
-  default     = "off"
+  default     = "full"
 }
 
 variable "db_move_helper" {

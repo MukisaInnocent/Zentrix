@@ -83,16 +83,17 @@ variable "lambda_package_dir" {
   default     = "../../../../.lambda/package"
 }
 
+# Live since the move on 2026-11-30 (owner). The old account (931115508621) is frozen for good.
 variable "maintenance_mode" {
-  description = "full (standby) until the move day's switch, then off."
+  description = "off: the live site. api or full only for planned maintenance."
   type        = string
-  default     = "full"
+  default     = "off"
 }
 
 variable "custom_domain_live" {
-  description = "false: certificates only (validation records for Cloudflare); true on the move day, after the old account lets go of the names."
+  description = "true since the move (2026-11-30): pexerearn.com, www and api.pexerearn.com are served from this account."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "ses_sender_role_arns" {
@@ -157,7 +158,9 @@ module "pexa" {
   db_move_helper           = var.db_move_helper
 
   # Email through Amazon SES in this account (owner, 2026-11-30).
-  mail_provider        = "ses"
+  # Owner, 2026-11-30: the move goes ahead before SES production access is granted (denied at first; appeal in
+  # case 179600679700308), so the mailer sends with Resend until then. Switch to "ses" once access is granted.
+  mail_provider        = "resend"
   ses_identity_enabled = true
   ses_sender_role_arns = var.ses_sender_role_arns
 }
