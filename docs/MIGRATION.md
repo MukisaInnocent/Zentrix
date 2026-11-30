@@ -1,6 +1,6 @@
 # Moving Pexerearn to a new AWS account
 
-Status: **plan, waiting for the owner's approval** (2026-11-30). Nothing has been changed in either account.
+Status: **done on 2026-11-30.** Production runs in the owner's main account 886963103011; the old account's system is deleted (final snapshot kept). See CLAUDE.md for the record of the night.
 
 ## Goal
 
