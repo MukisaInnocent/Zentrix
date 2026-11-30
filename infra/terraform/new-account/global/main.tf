@@ -1,6 +1,6 @@
 # NEW AWS ACCOUNT (owner, 2026-11-30; docs/MIGRATION.md). A copy of ../../global for the new account: its own state
-# bucket, and Terraform refuses to run against any other account (allowed_account_ids). Fill NEW_ACCOUNT_ID below
-# (backend bucket) and in terraform.tfvars before `terraform init`.
+# bucket, and Terraform refuses to run against any other account (allowed_account_ids). The account is the owner's
+# main (management) account 886963103011 (owner, 2026-11-30); terraform.tfvars holds the ID, not committed.
 #
 # Pexa account-wide resources, applied once by hand (docs/DEPLOYMENT.md), before the first pipeline run:
 #   GitHub OpenID Connect and the deploy roles (no stored AWS keys), CloudTrail, GuardDuty, the monthly budget.
@@ -13,7 +13,7 @@ terraform {
     }
   }
   backend "s3" {
-    bucket       = "pexerearn-tfstate-NEW_ACCOUNT_ID"
+    bucket       = "pexerearn-tfstate-886963103011"
     key          = "pexa/global/terraform.tfstate"
     region       = "eu-west-1"
     encrypt      = true

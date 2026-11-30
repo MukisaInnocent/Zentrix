@@ -8,8 +8,8 @@
 #     nothing) until the switch on the move day, so a restored copy of the database can never move money while
 #     the old account still runs.
 #
-# Terraform refuses to run against any account but aws_account_id (terraform.tfvars). Fill NEW_ACCOUNT_ID in the
-# backend below before `terraform init`. Never apply without the owner's approval.
+# Terraform refuses to run against any account but aws_account_id (terraform.tfvars): the owner's main (management)
+# account 886963103011 (owner, 2026-11-30). Never apply without the owner's approval.
 terraform {
   required_version = ">= 1.10.0"
   required_providers {
@@ -27,7 +27,7 @@ terraform {
     }
   }
   backend "s3" {
-    bucket       = "pexerearn-tfstate-NEW_ACCOUNT_ID"
+    bucket       = "pexerearn-tfstate-886963103011"
     key          = "pexa/production/terraform.tfstate"
     region       = "eu-west-1"
     encrypt      = true
