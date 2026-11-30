@@ -81,7 +81,9 @@ module "pexa" {
   lambda_package_dir           = var.lambda_package_dir
   aurora_min_acu               = 0
   aurora_max_acu               = 4
-  deletion_protection          = true
+  # Owner, 2026-11-30: the old system is deleted after the move; the final copy is the manual snapshot
+  # pexa-production-final-before-delete-20261130 (kept).
+  deletion_protection          = false
   aurora_backup_retention_days = 7
   # Owner, 2026-11-01: hourly, so the database sleeps between transactions. Owner, 2026-11-13 (costs): at minute 10,
   # the same minute as the announcements job, so the two wake the database once an hour instead of twice.

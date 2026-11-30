@@ -22,7 +22,10 @@ jobs:
       AWS_REGION: eu-west-1
       TF_IN_AUTOMATION: "true"
       TF_VAR_alarm_email: ${{ vars.ALARM_EMAIL }}
-      TF_DIR: infra/terraform/envs/${{ inputs.environment }}
+      # Owner, 2026-11-30: production moved to the main account 886963103011 (infra/terraform/new-account). The
+      # stack refuses any other account (allowed_account_ids), so a wrong AWS_DEPLOY_ROLE_ARN fails safely.
+      TF_VAR_aws_account_id: "886963103011"
+      TF_DIR: infra/terraform/new-account/${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v4
 
