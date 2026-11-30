@@ -19,6 +19,8 @@ terraform {
 
 provider "aws" {
   region = "eu-west-1"
+  # Owner, 2026-11-30 (account move): this stack belongs to the OLD account only; Terraform refuses any other.
+  allowed_account_ids = ["931115508621"]
   default_tags {
     tags = { Project = "Pexa", Environment = "global", ManagedBy = "Terraform", Repository = var.github_repository }
   }

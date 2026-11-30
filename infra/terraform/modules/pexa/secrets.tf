@@ -14,11 +14,11 @@ resource "aws_secretsmanager_secret" "db" {
 resource "aws_secretsmanager_secret_version" "db" {
   secret_id = aws_secretsmanager_secret.db.id
   secret_string = jsonencode({
-    username = aws_rds_cluster.main.master_username
+    username = "pexa_owner"
     password = random_password.db.result
-    host     = aws_rds_cluster.main.endpoint
+    host     = local.database_host
     port     = 5432
-    dbname   = aws_rds_cluster.main.database_name
+    dbname   = "pexa"
   })
 }
 

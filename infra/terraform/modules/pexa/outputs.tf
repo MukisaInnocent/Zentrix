@@ -25,7 +25,7 @@ output "app_secret_name" {
 }
 
 output "database_endpoint" {
-  value = aws_rds_cluster.main.endpoint
+  value = local.database_host
 }
 
 output "email_delivery" {

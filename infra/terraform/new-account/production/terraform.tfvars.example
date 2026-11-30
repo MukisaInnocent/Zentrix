@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars (not committed) and fill in.
+aws_account_id = "123456789012"
+alarm_email    = "you@example.com"

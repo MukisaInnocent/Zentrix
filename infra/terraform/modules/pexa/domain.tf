@@ -14,10 +14,11 @@ locals {
 
 # CloudFront only accepts certificates from us-east-1.
 resource "aws_acm_certificate" "site" {
-  count             = local.has_site_domain ? 1 : 0
-  provider          = aws.us_east_1
-  domain_name       = var.site_domain
-  validation_method = "DNS"
+  count                     = local.has_site_domain ? 1 : 0
+  provider                  = aws.us_east_1
+  domain_name               = var.site_domain
+  subject_alternative_names = var.site_www_redirect ? ["www.${var.site_domain}"] : []
+  validation_method         = "DNS"
   lifecycle {
     create_before_destroy = true
   }
@@ -92,6 +93,13 @@ locals {
     local.has_site_domain ? [{
       purpose = "Site"
       name    = var.site_domain
+      type    = "CNAME"
+      value   = aws_cloudfront_distribution.main.domain_name
+      proxy   = "DNS only (grey cloud)"
+    }] : [],
+    local.has_site_domain && var.site_www_redirect ? [{
+      purpose = "www (redirects to the site)"
+      name    = "www.${var.site_domain}"
       type    = "CNAME"
       value   = aws_cloudfront_distribution.main.domain_name
       proxy   = "DNS only (grey cloud)"

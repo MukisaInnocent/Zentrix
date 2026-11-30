@@ -83,6 +83,52 @@ variable "vpc_cidr" {
   default     = "10.20.0.0/16"
 }
 
+variable "site_www_redirect" {
+  description = "Also serve www.<site_domain> and redirect it to the site domain with the query kept (owner, 2026-11-30: replaces the countdown stack)."
+  type        = bool
+  default     = false
+}
+
+variable "database_engine" {
+  description = "aurora (Aurora Serverless v2, the old account) or rds (RDS PostgreSQL on a fixed-price instance; owner, 2026-11-30)."
+  type        = string
+  default     = "aurora"
+  validation {
+    condition     = contains(["aurora", "rds"], var.database_engine)
+    error_message = "database_engine must be aurora or rds."
+  }
+}
+
+variable "rds_engine_version" {
+  description = "RDS PostgreSQL version; the same as Aurora's (17.11) so the dump restores without changes."
+  type        = string
+  default     = "17.11"
+}
+
+variable "rds_instance_class" {
+  description = "RDS instance class. db.t4g.micro (1 GB) or db.t4g.small (2 GB), decided by the rehearsal load test."
+  type        = string
+  default     = "db.t4g.micro"
+}
+
+variable "rds_multi_az" {
+  description = "Keep a standby copy in a second zone (owner, 2026-11-30: yes)."
+  type        = bool
+  default     = true
+}
+
+variable "rds_allocated_storage" {
+  description = "RDS storage in GB (gp3; 20 is the minimum)."
+  type        = number
+  default     = 20
+}
+
+variable "rds_max_allocated_storage" {
+  description = "RDS grows its storage by itself up to this many GB."
+  type        = number
+  default     = 100
+}
+
 variable "aurora_engine_version" {
   description = "Aurora PostgreSQL version. 17.11 supports scaling to 0 ACU in eu-west-1 (checked 2026-10-26)."
   type        = string

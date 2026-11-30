@@ -132,7 +132,7 @@ resource "aws_cloudfront_distribution" "main" {
 
   # The custom site domain (step 2 of domain.tf) with its us-east-1 certificate and TLS 1.2 or newer; until then
   # the *.cloudfront.net certificate. The *.cloudfront.net link keeps working either way.
-  aliases = local.site_live ? [var.site_domain] : []
+  aliases = local.site_live ? concat([var.site_domain], var.site_www_redirect ? ["www.${var.site_domain}"] : []) : []
 
   viewer_certificate {
     cloudfront_default_certificate = !local.site_live

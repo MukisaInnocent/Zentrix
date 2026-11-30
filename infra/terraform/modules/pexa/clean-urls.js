@@ -5,6 +5,24 @@
 function handler(event) {
   var request = event.request;
   var uri = request.uri;
+  // www.pexerearn.com moves to pexerearn.com with the query kept (invite links carry ?ref=username); owner,
+  // 2026-11-30: this replaces the old countdown stack's redirect.
+  var host = request.headers.host ? request.headers.host.value : '';
+  if (host.indexOf('www.') === 0) {
+    var search = [];
+    for (var name in request.querystring) {
+      var entry = request.querystring[name];
+      var all = entry.multiValue ? entry.multiValue : [entry];
+      for (var j = 0; j < all.length; j++) {
+        search.push(all[j].value === '' ? encodeURIComponent(name) : encodeURIComponent(name) + '=' + encodeURIComponent(all[j].value));
+      }
+    }
+    return {
+      statusCode: 301,
+      statusDescription: 'Moved Permanently',
+      headers: { location: { value: 'https://' + host.substring(4) + uri + (search.length ? '?' + search.join('&') : '') }, 'cache-control': { value: 'max-age=3600' } },
+    };
+  }
   if (uri.length > 5 && uri.slice(-5) === '.html') {
     var clean = uri.replace(/^\/+/, '/').replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '') || '/';
     var parts = [];
