@@ -99,157 +99,100 @@ Rehearsal load test: simulated sign-ups at 5 times the expected peak and 200 Avi
 db.t4g.micro Multi-AZ; if CPU or connections run short, db.t4g.small Multi-AZ (about USD 50 a month; changing
 size later is a few minutes, and Multi-AZ keeps the site up during it).
 
-## What exists in the old account today
+## Decisions (owner, 2026-11-30)
 
-| Part | Where | How it moves |
+- New account: the owner's personal AWS account, region eu-west-1. Old account: 931115508621.
+- Database: RDS PostgreSQL 17.11, Multi-AZ, db.t4g.micro unless the rehearsal load test needs db.t4g.small.
+- Email: Amazon SES; Resend is stopped. **Resend stays on until SES has delivered a real email**: if it stops
+  first, messages fail, and their text expires from S3 after 1 day, so those emails are lost.
+- Capacity fixes (built): API Gateway 500 a second, Aviator reads out of the per-address limit, lighter Aviator polling.
+- LivePay IP: the new account gets its own fixed IP, whitelisted at LivePay **next to** 54.72.104.47 before the move
+  (simplest; nothing changes on the day). Elastic IP transfer only as a fallback.
+- www: served by the main site and redirected there (the countdown stack is not rebuilt).
+- No staging: the rehearsal runs in the new account in standby, as below.
+
+## What was built (branch `ops/account-migration`)
+
+| Piece | Where | Tested |
 |---|---|---|
-| Aurora PostgreSQL (all money data) | `pexa-production`, encrypted with the AWS-managed RDS key | Snapshot, re-encrypted with our own KMS key, shared, restored in the new account |
-| App secret `pexa-production/app` (CSRF_SECRET, **DATA_ENCRYPTION_KEY**, LivePay keys, RESEND_API_KEY, RESEND_WEBHOOK_SECRET) | Secrets Manager | Copied value for value, by the owner, before the first full apply |
-| Database secret | Secrets Manager | New one in the new account (Terraform sets the new password on the restored cluster) |
-| Outbox bucket: `paygate/` (LivePay commands, watch markers, balance), `fx/`, `stats/visits/` | S3 | `aws s3 sync` after the freeze |
-| Web bucket (pages) | S3 | Uploaded again from git (`web/`) |
-| LivePay fixed IP 54.72.104.47 (whitelisted at LivePay) | Elastic IP | **Elastic IP transfer** between accounts (same region), or add the new IP to LivePay's whitelist in advance (fallback) |
-| CloudFront (pexerearn.com), API Gateway (api.pexerearn.com), ACM certificates | eu-west-1 and us-east-1 | Built new; the domain name is moved at the switch |
-| Countdown / www redirect stack (`envs/launch`) | CloudFront, S3 | Built new in the new account, or www added to the main stack |
-| Global stack: GitHub OIDC and deploy roles, CloudTrail, GuardDuty, budget | IAM, etc. | Applied fresh in the new account |
-| Terraform state `pexerearn-tfstate-48213` | S3 | New state bucket in the new account (fresh state; old state kept untouched) |
-| Lambda package artifacts | S3 | Rebuilt from git |
-| CloudWatch logs, CloudTrail history | Old account | Stay there (exported if the owner wants them kept after the old account closes) |
+| SES mailer (direct, or through the new account's sender role during the move) | `providers/mail.ts`, `lambda/mailer.ts`, `modules/pexa/ses.tf` | typecheck, lint, Terraform validate |
+| Capacity: throttle 500/1000, Aviator reads out of the per-address limit, per-member memory limit, lighter polling | `app.ts`, `http/rate-limit.ts`, `aviator/routes.ts`, `web/js/pages/aviator.js`, `envs/production` | integration test |
+| Maintenance switch off / api / full, banner on the pages, schedules disabled in full | `lib/maintenance.ts`, `app.ts`, `lambda/jobs.ts`, `lambda/paygate.ts`, Terraform | integration test |
+| `fingerprint` and `check-keys` actions on the migrate function | `ops/fingerprint.ts`, `lambda/migrate.ts` | integration test |
+| RDS Multi-AZ option (Aurora kept in place in the old account by `moved` blocks) | `modules/pexa/database.tf` | read-only plan on old production: 0 add, 8 change, 0 destroy |
+| www redirect in the main CloudFront function and certificate | `clean-urls.js`, `cdn.tf`, `domain.tf` | unit test |
+| New-account stacks, standby by default; every stack refuses the wrong account | `infra/terraform/new-account/*`, `allowed_account_ids` | Terraform validate |
 
-Outside AWS and unchanged: Cloudflare DNS, Resend (domain and DNS), LivePay account and keys, GitHub repository.
+Still to write before the rehearsal: `infra/scripts/db-move.ps1` (the dump and restore below) and the S3 copy step.
 
-## Main risks and how the plan handles them
+## What moves, and how
 
-1. **Writes after the snapshot are lost.** The old stack is frozen (maintenance page, jobs and paygate off, mail
-   drained) *before* the final snapshot, and stays frozen for good after the switch.
-2. **DATA_ENCRYPTION_KEY not copied** would make every staff authenticator secret unreadable (staff locked out).
-   It is copied first and checked by signing in as staff on the new stack before the switch.
-3. **Two live stacks** could send the same payout or prompt twice. Only one stack ever has its schedules, paygate
-   and LivePay switched on. The new stack is built with them off and switched on only after the old one is frozen
-   and verified.
-4. **LivePay payments in flight at the freeze.** New prompts and withdrawals stop when the maintenance page goes up;
-   we wait until no LivePay request is open (no `processing` withdrawals, no open collection watch markers) before
-   the final snapshot. Anything still open is carried over (watch markers copied, the new paygate re-reads status;
-   money still moves only on a status read).
-5. **LivePay IP whitelist.** Elastic IP transfer keeps 54.72.104.47. If the transfer cannot be done, we add the new
-   account's IP to LivePay's whitelist days before (LivePay enforces it, tested 2026-10-30).
-6. **AWS-managed RDS key snapshots cannot be shared.** We copy the snapshot with a customer-managed KMS key and share
-   that key with the new account.
-7. **Domain conflicts.** CloudFront refuses the same name on two distributions: we use CloudFront's "move alternate
-   domain name" (a TXT record in Cloudflare, then `associate-alias`), a near-instant switch. API Gateway's
-   api.pexerearn.com may need deleting in the old account before it is created in the new one (direct API clients
-   only; the site and the LivePay and Resend webhooks use pexerearn.com).
-8. **Terraform mistakes.** No `terraform apply` without the owner's approval; every plan is read before applying; the
-   old account's state is never touched except to freeze. `deletion_protection` stays on in both accounts.
-9. **Connection drops** (seen on 2026-11-11 and 2026-11-20). Large uploads go through S3; each step is restartable
-   and has a check; the switch is done only when the owner's connection is stable.
+| Part | How it moves |
+|---|---|
+| Database (all money data) | `pg_dump -Fc` from a temporary EC2 instance in the old account's egress subnet (it reaches Aurora; the database security group lets it in for the window only), the file encrypted in S3, copied to the new account, `pg_restore` from a temporary instance there. Before the restore: `CREATE ROLE zentrix_app NOLOGIN; GRANT zentrix_app TO pexa_owner;`. Then `migrate` (must report nothing pending), `check-keys`, `fingerprint`. Both instances are terminated after. |
+| App secret (CSRF_SECRET, **DATA_ENCRYPTION_KEY**, LivePay keys, RESEND_WEBHOOK_SECRET) | Copied value for value by the owner (`get-secret-value` in the old account, `put-secret-value` in the new), never through chat. `check-keys` proves it. |
+| Database secret | A new password in the new account (Terraform). |
+| Outbox bucket: `paygate/`, `fx/`, `stats/visits/` | `aws s3 sync` after the full freeze. |
+| Pages | Uploaded from git. |
+| LivePay | Same keys and webhook URL; the new fixed IP whitelisted in advance. |
+| Domain | CloudFront "move alternate domain name" (TXT `_pexerearn.com` and `_www.pexerearn.com` in Cloudflare, then `associate-alias`); api.pexerearn.com deleted in the old account and created in the new. |
+| SES | Domain identity made in the console now (production access takes about a day); imported into Terraform later with `terraform import 'module.pexa.aws_sesv2_email_identity.domain[0]' pexerearn.com`. |
+| GitHub deploys | `AWS_DEPLOY_ROLE_ARN` changed to the new account's role at the switch. |
+| CloudWatch logs, CloudTrail | Stay in the old account. |
 
-## Work before the move day (no effect on members)
+## Order of work
 
-### 1. Small code changes (branch `ops/account-migration`, tested locally, deployed to the old account first)
+### A. Email first (no effect on members)
 
-- **Maintenance mode** (`maintenance_mode` Terraform variable, `MAINTENANCE_MODE` env): the API answers 503 with a
-  clear message for everything except `/healthz`, `/readyz` and the LivePay and Resend webhooks (which only record and
-  trigger status reads); the pages show a "Planned maintenance" banner. Schedules, the paygate watch and the
-  announcement job are switched off by the same variable.
-- **Standby mode** (`standby` variable) for the new stack: everything built, but every schedule, the S3-to-paygate
-  trigger, the mailer queue trigger and LivePay sending off, so a restored database cannot do anything outward.
-- **Restore from a snapshot**: optional `db_snapshot_identifier` and `db_kms_key_id` on the module's
-  `aws_rds_cluster` (ignored after creation).
-- **Elastic IP import**: let the module use an existing Elastic IP allocation (the transferred one) instead of
-  creating a new one.
-- **Data fingerprint** (`{"action":"fingerprint"}` on the migrate function, read-only): row counts for every table;
-  for the ledger, the count, highest id, sum per currency and an md5 over all entries in id order; every account's
-  cached balance; payments and withdrawals by status; the live stamp and go-live sign-offs; latest migration. Run on
-  both sides; the two outputs must be byte-for-byte equal.
-- Backend and state bucket names parameterised for the new account; docs updated.
+1. Owner, new account: root MFA; SES domain identity `pexerearn.com` (Easy DKIM, RSA 2048) and its 3 CNAMEs in
+   Cloudflare (DNS only); **Request production access**; Lambda concurrent executions quota 1,000; CLI profile
+   `Pexerearn-New`.
+2. When SES shows the domain verified and production access granted: the state bucket and `new-account/global`,
+   then a first `new-account/production` apply **in standby** (it creates the SES sender role).
+3. Old account: deploy this branch with `mail_provider = "ses"` and `ses_role_arn` set to the new sender role. Send
+   a test email (Forgot password on your own account). Only then stop Resend.
 
-### 2. New account, global stack
+### B. Capacity fixes to the old account (owner approves the plan first)
 
-- Owner: create the new account, enable IAM Identity Center sign-in, add the AWS CLI profile (for example
-  `Pexerearn-New`). Region eu-west-1. Ask AWS Support for nothing unless a limit blocks us.
-- New Terraform state bucket (versioned, encrypted). Apply `infra/terraform/global` there (GitHub OIDC, deploy roles,
-  CloudTrail, GuardDuty, budget). GitHub environment `production`: change `AWS_DEPLOY_ROLE_ARN` only at the switch.
+The read-only plan is already checked: 0 add, 8 change, 0 destroy (functions, API limit, CloudFront function).
 
-### 3. Rehearsal (full dress rehearsal with a real snapshot, in standby)
+### C. Rehearsal in the new account (standby)
 
-1. Old account: take a manual snapshot, copy it with a new customer-managed KMS key, share snapshot and key with the
-   new account.
-2. New account: copy the app secret values in (owner runs it; values never pass through chat), apply production in
-   **standby** with the snapshot, no custom domains (temporary CloudFront address), the Elastic IP not yet moved.
-3. Run the fingerprint on the new database and on the old snapshot's source time; check the migrate function says no
-   pending migrations; sign in to the staff console on the temporary address as an admin (proves DATA_ENCRYPTION_KEY
-   and the live stamp); look at members, balances, ledger, balance check.
-4. Time every step. Then destroy the rehearsal database (it holds a copy of real data) and keep the rest of the stack.
+Dump and restore a copy taken while the site runs. Because it is not frozen, its fingerprint will differ from the
+live database; the rehearsal compares the restored copy with a fingerprint taken from the same dump in a scratch
+database. Checks: `migrate` reports nothing pending, `check-keys` opens every secret, the fingerprints match, and a
+load test (5 times the expected sign-ups and 200 Aviator screens at once) on db.t4g.micro. Time every step. Then
+drop the rehearsal data.
 
-Go/no-go for the real day: the rehearsal fingerprint matched, admin sign-in worked, every step took less than planned.
+### D. Move day (maintenance window, target under 60 minutes, announced 2 to 3 days before)
 
-### 4. Elastic IP and LivePay
-
-- Check with AWS whether the Elastic IP can be transferred while associated (the NAT instance uses it); if it must be
-  free, the transfer happens inside the maintenance window (LivePay is already stopped then).
-- Fallback, done days before: add the new account's Elastic IP to LivePay's whitelist next to the old one.
-- Ask LivePay nothing else: same keys, same webhook URL.
-
-### 5. Announcement
-
-- Staff console Announcements, 2 to 3 days before: date and time of the maintenance window (proposal: a weeknight,
-  01:00 to 02:00 EAT), "your balance and account are safe", no action needed.
-
-## The move day (maintenance window)
-
-Every step has a check. If a check fails before step 9, we stop and roll back (see "Way back").
-
-1. **T-30 min**: Cloudflare DNS TTL low (or confirm records are proxied); the owner's connection stable; both AWS
-   profiles signed in; `git status` clean on the deploy commit.
-2. **Freeze the old stack**: apply `maintenance_mode = true` in the old account. Check: the site shows the maintenance
-   message, `/api/...` answers 503, schedules disabled in EventBridge.
-3. **Drain**: wait until no LivePay request is open, the mail queue (SQS) is empty and the outbox prefix is empty.
-   Note the last ledger transaction id.
-4. **Final snapshot** of the old cluster; copy it with the KMS key; share it.
-5. **Copy S3 data**: `paygate/`, `fx/`, `stats/visits/` from the old outbox bucket to the new one.
-6. **Fingerprint the old database** (after the freeze, so nothing can change it any more). Save the output.
-7. **Restore in the new account**: apply production in standby from the final snapshot. Fingerprint the new
-   database. **Both fingerprints must be identical.** If not: stop, no switch.
-8. **Elastic IP**: transfer 54.72.104.47 to the new account and attach it to the new NAT instance (wait about 10
-   minutes for its first boot). Or rely on the whitelisted new IP.
-9. **Switch the domain**: CloudFront alias move for pexerearn.com (and www), API Gateway domain for
-   api.pexerearn.com, Cloudflare records to the new targets. Check: `https://pexerearn.com/readyz` answers from the
-   new stack (new CloudFront id in the response headers).
-10. **Open the new stack**: apply with standby off and maintenance off in the new account. Check in order: admin sign
-    in, a member sign in, balance check job passes, one small LivePay test (owner's own number), an email arrives,
-    the LivePay balance file appears.
-11. **GitHub**: point `AWS_DEPLOY_ROLE_ARN` at the new account's deploy role.
-12. Announcement or note that maintenance is over (optional).
-
-## After the move
-
-- Old account stays **frozen, not deleted**, for at least 30 days: maintenance mode on, schedules off, database
-  stopped or paused with deletion protection, final snapshot kept. No apply there except to keep it frozen.
-- Watch the new account for 7 days: balance check, alarms, LivePay results, email delivery, costs (two accounts are
-  billed during the overlap, a few dollars).
-- Update CLAUDE.md, docs/DEPLOYMENT.md, docs/LIVEPAY.md, docs/DOMAIN.md, docs/COSTS.md with the new account details
-  (no account secrets in git).
-- After 30 days and only with the owner's written OK: export logs if wanted, destroy the old stacks, close the old
-  account.
+1. T-30 min: connection stable, both profiles signed in, branch committed, the new stack in standby and checked.
+2. Old account: `maintenance_mode = "api"`. Check the banner and the 503 answers.
+3. Drain: no row in `provider_requests` with status queued, sent or pending; the mail queue empty.
+4. Old account: `maintenance_mode = "full"`. Check every schedule shows DISABLED.
+5. `fingerprint` on the old database. Save it.
+6. Dump, copy, restore (db-move.ps1). `migrate`, `check-keys`, `fingerprint` on the new database.
+   **The two fingerprints must be identical, or we stop.**
+7. Copy the outbox prefixes.
+8. Domain: certificates already issued; move the CloudFront names; api.pexerearn.com; Cloudflare records.
+9. New account: `maintenance_mode = "off"`. Check: admin and member sign-in, the balance check passes, a small
+   LivePay payment from the owner's number, an email arrives.
+10. GitHub role ARN. An announcement that maintenance is over.
 
 ## Way back
 
-- **Before step 9** (domain not moved): delete nothing; set `maintenance_mode = false` in the old account and the
-  site is back exactly as it was. The new account stays in standby.
-- **After step 9, before step 10** (no member has used the new stack): move the domain back and unfreeze the old stack.
-- **After step 10**: the new database is the only true copy; going back would need the same procedure in reverse.
-  That is why step 7's fingerprint must match before we get here.
+- **Before step 8**: set the old account to `maintenance_mode = "off"`; it is exactly as before (nothing was deleted).
+- **After step 8, before step 9**: move the domain names back, then the same.
+- **After step 9**: the new database is the only true copy; that is why step 6 must match exactly.
 
-## Questions for the owner
+## After the move
 
-1. "The account remains the same": I read it as *member accounts and the site stay exactly the same* (same domain,
-   logins, balances). Is that right, or did you mean something else (for example the same AWS sign-in email)?
-2. Do you already have the new AWS account? Is it in an AWS Organization with the old one, and do we keep eu-west-1?
-3. Will the old account stay open and usable during the move (it must, for the snapshot, the IP transfer and the
-   freeze)? Is there a deadline (for example billing or a suspension notice)?
-4. Which maintenance window do you want (proposal: a weeknight 01:00 to 02:00 EAT)?
-5. Keep the LivePay IP 54.72.104.47 through a transfer (preferred), or add a new IP to LivePay's whitelist?
-6. The countdown stack (`envs/launch`, www.pexerearn.com redirect): move it as it is, or fold the www redirect into
-   the main stack (C5)?
-7. Cost changes C1 to C6 above: which ones? For C1, single-AZ (about USD 25 a month in all) or Multi-AZ (about USD 41, no loss if a zone fails)?
+- The old account stays frozen (`full`), not deleted, for at least 30 days; its database is kept with deletion
+  protection and a final snapshot. Then, only with the owner's written OK, destroy and close it.
+- Watch for 7 days: balance check, alarms, LivePay, SES bounces and complaints, costs.
+- Update CLAUDE.md, DEPLOYMENT.md, LIVEPAY.md, DOMAIN.md and COSTS.md.
+
+## Still open
+
+1. The maintenance window's date and time (proposal: a weeknight, 01:00 to 02:00 EAT).
+2. The new account's 12-digit ID (for the Terraform files).
