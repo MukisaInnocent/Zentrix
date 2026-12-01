@@ -5,6 +5,7 @@ import { assertStartupGates } from '../config/gates.js';
 import { JOBS, runExclusive } from '../jobs/runner.js';
 import { maybeOne } from '../db/sql.js';
 import { applyOutcome } from '../modules/payments/provider.js';
+import { applySesEvents } from '../modules/email/ses-events.js';
 import { PAYGATE_RESULTS, type ProviderOutcome } from '../providers/livepay.js';
 import { watchKey } from '../providers/paywatch.js';
 import { createServices, type Services } from '../services.js';
@@ -14,12 +15,13 @@ import { createServices, type Services } from '../services.js';
 // New exchange rates written to S3 under fx/ (S3 notification) run the `fxrates` job. Provider outcomes written by
 // the paygate function under paygate/results/ are applied here (`payresults`), then deleted; once a request is
 // closed or sent to staff review, its watch marker goes too, so paygate stops reading it (providers/paywatch.ts).
+// Amazon SES's delivery events arrive from the mail-events queue (modules/email/ses-events.ts).
 let services: Services | undefined;
 const s3 = new S3Client({});
 
 interface JobEvent {
   job?: string;
-  Records?: { s3?: { bucket?: { name?: string }; object?: { key?: string } } }[];
+  Records?: { eventSource?: string; messageId?: string; body?: string; s3?: { bucket?: { name?: string }; object?: { key?: string } } }[];
 }
 
 async function ready(): Promise<Services> {
@@ -32,7 +34,13 @@ async function ready(): Promise<Services> {
   return services;
 }
 
-export async function handler(event: JobEvent): Promise<{ job: string; ran: boolean }> {
+export async function handler(event: JobEvent): Promise<{ job: string; ran: boolean } | { batchItemFailures: { itemIdentifier: string }[] }> {
+  const queued = (event.Records ?? []).filter(r => r.eventSource === 'aws:sqs').map(r => ({ messageId: r.messageId ?? '', body: r.body ?? '' }));
+  if (queued.length > 0) {
+    // Full maintenance: the events stay in the queue and are applied later.
+    if (maintenanceMode() === 'full') return { batchItemFailures: queued.map(r => ({ itemIdentifier: r.messageId })) };
+    return { batchItemFailures: await applySesEvents(await ready(), queued) };
+  }
   // Full maintenance (account move): nothing may change the database. A paygate result left in S3 is applied after
   // maintenance by paygate's watch, which reads the status again.
   if (maintenanceMode() === 'full') return { job: 'maintenance', ran: false };

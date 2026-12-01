@@ -1,9 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { maybeOne } from '../../db/sql.js';
-import { withTransaction } from '../../db/tx.js';
 import type { Services } from '../../services.js';
+import { recordDelivery, type DeliveryReport } from './delivery.js';
 
 // Delivery results from Resend (owner, 2026-10-28). Resend signs each webhook with the Svix scheme: an HMAC-SHA256
 // of "<svix-id>.<svix-timestamp>.<raw body>" with the endpoint's signing secret. The route sits outside the session,
@@ -35,7 +34,7 @@ const Event = z.object({
   }).loose(),
 }).loose();
 
-const STATUS: Record<string, string> = {
+const STATUS: Record<string, DeliveryReport['status']> = {
   'email.sent': 'sent',
   'email.delivery_delayed': 'delayed',
   'email.delivered': 'delivered',
@@ -44,9 +43,6 @@ const STATUS: Record<string, string> = {
   'email.failed': 'failed',
   'email.suppressed': 'suppressed',
 };
-// A later event never moves a message back (webhooks can arrive out of order).
-const ORDER = `ARRAY['queued', 'sent', 'delayed', 'delivered', 'failed', 'suppressed', 'bounced', 'complained']`;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function resendWebhook(services: Services) {
   return async (req: Request, res: Response): Promise<void> => {
@@ -64,26 +60,15 @@ export function resendWebhook(services: Services) {
       return void res.status(400).json({ error: { code: 'webhook.body', message: 'Unreadable event.' } });
     }
     const status = STATUS[event.type];
-    await withTransaction(services.pool, async db => {
-      const fresh = await maybeOne(db, 'INSERT INTO email_webhook_events (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id', [id.slice(0, 100)]);
-      if (!fresh || !status) return;
-      const tagged = event.data.tags?.message_id;
-      const detail = event.data.bounce?.message?.slice(0, 500) ?? null;
-      await db.query(
-        `UPDATE email_messages SET status = $3, provider_id = coalesce($2, provider_id), detail = coalesce($4, detail), updated_at = now()
-         WHERE (id = $1::uuid OR ($1::uuid IS NULL AND provider_id = $2))
-           AND array_position(${ORDER}, status) <= array_position(${ORDER}, $3::text)`,
-        [tagged && UUID.test(tagged) ? tagged : null, event.data.email_id ?? null, status, detail],
-      );
-      const permanent = status === 'complained' || status === 'suppressed' || (status === 'bounced' && event.data.bounce?.type !== 'Transient');
-      if (permanent) {
-        for (const to of event.data.to ?? []) {
-          await db.query(
-            `INSERT INTO email_suppressions (email, reason, detail) VALUES (lower($1), $2, $3) ON CONFLICT (email) DO NOTHING`,
-            [to.trim(), status === 'complained' ? 'complained' : 'bounced', detail],
-          );
-        }
-      }
+    const permanent = status === 'complained' || status === 'suppressed' || (status === 'bounced' && event.data.bounce?.type !== 'Transient');
+    await recordDelivery(services, {
+      eventId: id,
+      status,
+      messageId: event.data.tags?.message_id ?? null,
+      providerId: event.data.email_id ?? null,
+      detail: event.data.bounce?.message ?? null,
+      block: permanent ? event.data.to ?? [] : [],
+      blockReason: status === 'complained' ? 'complained' : 'bounced',
     });
     res.json({ ok: true });
   };

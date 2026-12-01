@@ -127,6 +127,11 @@ resource "aws_iam_role_policy" "mailer_ses" {
       Action    = ["ses:SendEmail"]
       Resource  = "*"
       Condition = { StringLike = { "ses:FromAddress" = "*@${var.ses_domain}" } }
+      }, {
+      # Staff unblocked an address: take it off SES's own block list too (this action has no resource-level control).
+      Effect   = "Allow"
+      Action   = ["ses:DeleteSuppressedDestination"]
+      Resource = "*"
     }]
   })
 }

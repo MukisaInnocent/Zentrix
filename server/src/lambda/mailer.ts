@@ -1,6 +1,6 @@
 import { DeleteObjectCommand, GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createLogger } from '../lib/logger.js';
-import { isReservedAddress, ResendMailer, SesMailer, type Mailer, type MailMessage } from '../providers/mail.js';
+import { isReservedAddress, ResendMailer, SesMailer, type Mailer, type OutboxItem } from '../providers/mail.js';
 
 // AWS Lambda entry for outgoing email. Runs outside the VPC (it needs the internet, not the database). The API
 // writes each message to the outbox bucket (S3HandoffMailer); S3 notifies the SQS queue, which triggers this
@@ -37,8 +37,15 @@ export async function handler(event: SqsEvent): Promise<{ batchItemFailures: { i
         const bucket = r.s3.bucket.name;
         const key = decodeURIComponent(r.s3.object.key.replace(/\+/g, ' '));
         const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-        const message = JSON.parse(await object.Body!.transformToString()) as MailMessage;
+        const message = JSON.parse(await object.Body!.transformToString()) as OutboxItem;
         if (!mailer) throw new Error('No mail provider: set MAIL_PROVIDER=ses or RESEND_API_KEY.');
+        if ('unblock' in message) {
+          // Only SES keeps a block list we can clear; with Resend there is nothing to do.
+          await mailer.unblock?.(message.unblock);
+          await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+          logger.info({ key }, 'address unblocked at the mail provider');
+          continue;
+        }
         const reserved = isReservedAddress(message.to);
         if (!reserved) {
           const started = Date.now();

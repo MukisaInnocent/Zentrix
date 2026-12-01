@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
+import { DeleteSuppressedDestinationCommand, NotFoundException, SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import { AssumeRoleCommand, STSClient } from '@aws-sdk/client-sts';
 import type { AwsCredentialIdentity } from '@smithy/types';
 import { createTransport, type Transporter } from 'nodemailer';
@@ -20,7 +20,12 @@ export interface MailMessage {
 
 export interface Mailer {
   send(message: MailMessage): Promise<void>;
+  // Takes an address off the provider's own block list (Amazon SES), after staff unblocked it here.
+  unblock?(address: string): Promise<void>;
 }
+
+// What the API leaves in the outbox for the mailer function: an email, or an address to unblock.
+export type OutboxItem = MailMessage | { unblock: string };
 
 // Reserved top-level domains (RFC 2606, RFC 6761) used by fake seed and test accounts. Mail to them can never
 // be delivered, and bounces hurt the sending domain's reputation, so real mailers skip them.
@@ -93,6 +98,13 @@ export class SesMailer implements Mailer {
       },
     }));
   }
+  async unblock(address: string): Promise<void> {
+    try {
+      await this.client.send(new DeleteSuppressedDestinationCommand({ EmailAddress: address }));
+    } catch (err) {
+      if (!(err instanceof NotFoundException)) throw err; // not on the list: nothing to do
+    }
+  }
 }
 
 function assumedRole(roleArn: string, region?: string): () => Promise<AwsCredentialIdentity> {
@@ -115,11 +127,16 @@ export class S3HandoffMailer implements Mailer {
   private readonly s3 = new S3Client({});
   constructor(private readonly bucket: string) {}
   async send(message: MailMessage): Promise<void> {
-    if (isReservedAddress(message.to)) return;
+    if (!isReservedAddress(message.to)) await this.put(message);
+  }
+  async unblock(address: string): Promise<void> {
+    await this.put({ unblock: address });
+  }
+  private async put(item: OutboxItem): Promise<void> {
     await this.s3.send(new PutObjectCommand({
       Bucket: this.bucket,
       Key: `outbox/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.json`,
-      Body: JSON.stringify(message),
+      Body: JSON.stringify(item),
       ContentType: 'application/json',
     }));
   }

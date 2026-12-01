@@ -54,6 +54,8 @@ export function emailsAdminRouter(services: Services): Router {
       const row = await maybeOne<{ reason: string; detail: string | null }>(db, 'DELETE FROM email_suppressions WHERE email = $1 RETURNING reason, detail', [body.email]);
       if (!row) throw notFound('email.not_suppressed', 'That address is not on the list.');
       await audit(db, req, { action: 'email.suppression_removed', targetType: 'email', targetId: body.email, before: row, reason: body.reason });
+      // Amazon SES keeps its own block list. Last in the transaction: if it cannot be asked, the address stays blocked.
+      await services.mailer.unblock?.(body.email);
     });
     res.json({ ok: true });
   });

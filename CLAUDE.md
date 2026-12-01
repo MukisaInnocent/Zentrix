@@ -74,6 +74,8 @@ Loaded at the start of every session. Requirements come from the owner's Pexerea
 
 - 2026-12-01 (owner): the unused `pexa-production-ses-sender` role (it trusted the deleted old account's mailer) is removed from the new account with a targeted Terraform apply; `ses_sender_role_arns` defaults to none, so a full plan now shows only the function code that is already live. The message in `pexa-production-paygate-dlq` since 2026-11-30 is an S3 test event held back by the move's maintenance, not a payment; it expires by itself after 14 days.
 
+- 2026-12-01 (owner; branch `feat/ses-bounce-reporting`, no migration, NOT deployed): SES delivery reporting. The SES configuration set publishes sent, delivered, delayed, bounced, complaint and refused events to SNS, then the `mail-events` queue, then the jobs function (`modules/email/ses-events.ts`, `infra/terraform/modules/pexa/ses-events.tf`, its own dead-letter alarm). `modules/email/delivery.ts` records them for SES and Resend alike; only permanent bounces and spam reports block an address. Unblocking an address in the staff console also takes it off SES's own block list through the mailer (`Mailer.unblock`). SES production access is still DENIED (checked 2026-12-01), so `mail_provider` stays `resend`. Deploy the functions (mailer first) before Terraform creates the queue's trigger.
+
 ## How to operate
 
 1. Plan before code. Update `docs/PLAN.md` and this file whenever a decision changes.
