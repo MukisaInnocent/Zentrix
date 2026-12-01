@@ -15,6 +15,8 @@ export interface EmailContent {
   // sign-off, so it reads like a letter. Gmail files banner-and-button mail under Promotions; plain mail far less often.
   plain?: boolean;
   greeting?: string;
+  // Announcements: the link that turns them off without signing in, shown last (plain layout).
+  unsubscribeUrl?: string;
 }
 
 export interface RenderedEmail {
@@ -47,6 +49,7 @@ function renderPlain(content: EmailContent, opts: { origin: string; testMode: bo
     para('Thank you,\nThe Pexerearn team', body),
     ...(opts.testMode ? [para('TEST MODE: no real money.', small)] : []),
     ...(content.footer ? [para(content.footer, small)] : []),
+    ...(content.unsubscribeUrl ? [`<p style="${small}"><a href="${escapeHtml(content.unsubscribeUrl)}" style="color:#777777">Unsubscribe from announcements</a></p>`] : []),
   ];
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(content.heading)}</title></head>
@@ -66,6 +69,7 @@ ${lines.join('\n')}
     'The Pexerearn team',
     ...(opts.testMode ? ['', 'TEST MODE: no real money.'] : []),
     ...(content.footer ? ['', content.footer] : []),
+    ...(content.unsubscribeUrl ? ['', `Unsubscribe from announcements: ${content.unsubscribeUrl}`] : []),
   ].join('\n');
   return { html, text };
 }

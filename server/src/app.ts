@@ -11,6 +11,7 @@ import { adminRouter } from './modules/admin/routes.js';
 import { csrfProtection, loadSession } from './modules/auth/middleware.js';
 import { authRouter } from './modules/auth/routes.js';
 import { chatRouter } from './modules/chat/routes.js';
+import { unsubscribeRouter } from './modules/email/unsubscribe.js';
 import { resendWebhook } from './modules/email/webhook.js';
 import { livePayWebhook } from './modules/payments/provider.js';
 import { metaRouter, referenceRouter } from './modules/countries/routes.js';
@@ -69,6 +70,10 @@ export function createApp(services: Services): express.Express {
   // Server to server: LivePay reports payment results (modules/payments/provider.ts). Signature only; it moves no money
   // by itself, it reads the status back from LivePay.
   app.post('/api/webhooks/livepay', express.raw({ type: () => true, limit: '64kb' }), livePayWebhook(services));
+
+  // Mail programs unsubscribe members with a signed link, outside the session, CSRF and Origin checks
+  // (modules/email/unsubscribe.ts).
+  app.use('/api/email/unsubscribe', unsubscribeRouter(services));
 
   const api = Router();
   api.use(noStore);

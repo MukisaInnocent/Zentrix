@@ -16,7 +16,13 @@ export interface MailMessage {
   id?: string;
   // Where a reply goes (a contact-form message: the sender). The From address stays ours.
   replyTo?: string;
+  // Announcements: lets the reader's mail program unsubscribe them with one click (RFC 8058).
+  unsubscribeUrl?: string;
 }
+
+const unsubscribeHeaders = (message: MailMessage): Record<string, string> | undefined => message.unsubscribeUrl
+  ? { 'List-Unsubscribe': `<${message.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
+  : undefined;
 
 export interface Mailer {
   send(message: MailMessage): Promise<void>;
@@ -40,7 +46,7 @@ export class SmtpMailer implements Mailer {
   }
   async send(message: MailMessage): Promise<void> {
     if (isReservedAddress(message.to)) return;
-    await this.transport.sendMail({ from: this.from, to: message.to, subject: message.subject, text: message.text, html: message.html, ...(message.replyTo ? { replyTo: message.replyTo } : {}) });
+    await this.transport.sendMail({ from: this.from, to: message.to, subject: message.subject, text: message.text, html: message.html, headers: unsubscribeHeaders(message), ...(message.replyTo ? { replyTo: message.replyTo } : {}) });
   }
 }
 
@@ -58,6 +64,7 @@ export class ResendMailer implements Mailer {
         ...(message.html ? { html: message.html } : {}),
         ...(message.id ? { tags: [{ name: 'message_id', value: message.id }] } : {}),
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+        ...(message.unsubscribeUrl ? { headers: unsubscribeHeaders(message) } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     });
@@ -90,6 +97,7 @@ export class SesMailer implements Mailer {
       Content: {
         Simple: {
           Subject: { Data: message.subject, Charset: 'UTF-8' },
+          ...(message.unsubscribeUrl ? { Headers: Object.entries(unsubscribeHeaders(message)!).map(([Name, Value]) => ({ Name, Value })) } : {}),
           Body: {
             Text: { Data: message.text, Charset: 'UTF-8' },
             ...(message.html ? { Html: { Data: message.html, Charset: 'UTF-8' } } : {}),

@@ -2,6 +2,7 @@ import { maybeOne } from '../../db/sql.js';
 import { isReservedAddress, OutboxMailer, ResendMailer, S3HandoffMailer } from '../../providers/mail.js';
 import type { Services } from '../../services.js';
 import { renderEmail, type EmailContent } from './template.js';
+import { unsubscribeUrl } from './unsubscribe.js';
 
 // Every email the site sends goes through sendEmail (owner, 2026-10-28). It records the email in email_messages,
 // skips test addresses and suppressed ones (permanent bounce or spam report), leaves out optional emails a member
@@ -68,8 +69,9 @@ export async function sendEmail(services: Services, email: OutgoingEmail): Promi
     const footer = email.footer ?? (preference
       ? 'You get this email because it is turned on in your Pexerearn profile. Open Profile > Emails to change it.'
       : undefined);
-    const rendered = renderEmail({ ...email, footer }, { origin: config.publicOrigin, testMode: config.appMode === 'test' });
-    await services.mailer.send({ to, subject: email.subject, text: rendered.text, html: rendered.html, id, ...(email.replyTo ? { replyTo: email.replyTo } : {}) });
+    const unsubscribe = email.category === 'announcement' && email.userId ? { unsubscribeUrl: unsubscribeUrl(config, email.userId) } : {};
+    const rendered = renderEmail({ ...email, footer, ...unsubscribe }, { origin: config.publicOrigin, testMode: config.appMode === 'test' });
+    await services.mailer.send({ to, subject: email.subject, text: rendered.text, html: rendered.html, id, ...unsubscribe, ...(email.replyTo ? { replyTo: email.replyTo } : {}) });
     // Resend (webhooks) and SES (ses-events.ts) report delivery back; with SMTP or the test outbox, handing it over is the end.
     const tracked = services.mailer instanceof ResendMailer || services.mailer instanceof S3HandoffMailer;
     if (!tracked) await pool.query(`UPDATE email_messages SET status = 'sent', updated_at = now() WHERE id = $1`, [id]);

@@ -291,6 +291,13 @@
     "linkChecking": "Checking your link...",
     "resent": "Sent. Check your messages."
   },
+  "unsubscribe": {
+    "title": "Stop announcement emails",
+    "lead": "You will still get emails about your account, your payments and your security.",
+    "submit": "Unsubscribe",
+    "done": "Done. You will get no more announcements. You can turn them on again under Profile, Emails.",
+    "missing": "This link is not complete. Open it again from the email, or turn announcements off under Profile, Emails."
+  },
   "forgot": {
     "title": "Reset your password",
     "lead": "Enter the email address on your account and we'll send a reset code.",
