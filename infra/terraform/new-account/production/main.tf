@@ -97,9 +97,9 @@ variable "custom_domain_live" {
 }
 
 variable "ses_sender_role_arns" {
-  description = "The old account's mailer role, allowed to send with this account's SES until the move."
+  description = "Roles in other accounts allowed to send with this account's SES (the old account's mailer, until the move; none since)."
   type        = list(string)
-  default     = ["arn:aws:iam::931115508621:role/pexa-production-mailer"]
+  default     = []
 }
 
 variable "db_move_helper" {
