@@ -30,10 +30,10 @@ How Pexerearn uses ObPay (obpay.online, API docs at obpay.online/docs) beside Li
 
 ## Switching to ObPay (owner's steps)
 
-1. **Replace the webhook signing secret.** The one pasted into the chat on 2026-12-08 must not be used: in the ObPay dashboard, API Keys, create a new live secret key and a new webhook signing secret.
+1. **Webhook signing secret.** The owner chose to keep the one pasted into the chat on 2026-12-08. If it may have leaked, create a new one in the ObPay dashboard (API Keys) and put it into AWS with the script below. Done 2026-12-08: steps 2 to 4.
 2. **ObPay dashboard:** verify the account (KYC); set payout fees to "I pay"; check the UGX wallet is active. No IP whitelist is needed.
-3. **Keys into AWS** (never in git or chat): `aws login --profile Pexerearn-Main`, then `.\infra\scripts\set-obpay-secret.ps1`. It asks for the `sk_live_...` key and the `whsec_...` secret without showing them.
-4. **Deploy** (with the owner's approval): the code and migration 0045, then `terraform apply` in `infra/terraform/new-account/production` (`obpay_enabled = true` is already set; the plan refuses until the keys are in the secret). This gives the API the webhook secret and paygate the secret key.
+3. **Keys into AWS** (never in git or chat): `aws login --profile Pexerearn-Main`, then `.\infra\scripts\set-obpay-secret.ps1`. It asks for the `sk_live_...` key without showing it, and for the `whsec_...` secret only when the secret holds none yet.
+4. **Deploy** (with the owner's approval): the code and migration 0045, then `terraform apply` in `infra/terraform/new-account/production` (`obpay_enabled = true` is already set; the plan refuses until the keys are in the secret). This gives the API the webhook secret and paygate the secret key. Deployed 2026-12-08.
 5. **Staff console, Payment methods, Add method:** Uganda, How members pay = ObPay, account number = your ObPay merchant ID.
 6. **Staff console, Settings, Mobile money provider = ObPay.** Members now see the ObPay method.
 7. **Test with real money:** one small activation or deposit from your own phone, then one small withdrawal. Check both on the ObPay dashboard and on the payment's detail in the staff console.

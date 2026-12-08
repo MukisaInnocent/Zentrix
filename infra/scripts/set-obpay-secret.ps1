@@ -27,8 +27,9 @@ $current = aws secretsmanager get-secret-value --secret-id $secretId --region eu
 if (-not $?) { throw "Could not read $secretId." }
 $app = $current | ConvertFrom-Json
 
-$secretKey = Read-Hidden 'ObPay live secret key, sk_live_... (hidden)'
-$webhook = Read-Hidden 'ObPay webhook signing secret, whsec_... (hidden)'
+$secretKey = Read-Hidden 'Paste the ObPay live secret key (sk_live_...), then press Enter. It stays hidden'
+# A webhook secret already in the secret is kept; it is asked for only when there is none.
+$webhook = if ($app.PSObject.Properties.Name -contains 'OBPAY_LIVE_WEBHOOK_SECRET' -and $app.OBPAY_LIVE_WEBHOOK_SECRET) { $app.OBPAY_LIVE_WEBHOOK_SECRET } else { Read-Hidden 'ObPay webhook signing secret, whsec_... (hidden)' }
 if ($secretKey -notmatch '^sk_live_\S{8,}$') { throw 'That is not a live secret key (it starts with sk_live_). ObPay refuses test keys.' }
 if ($webhook -notmatch '^whsec_\S{8,}$') { throw 'That is not a webhook signing secret (it starts with whsec_).' }
 
