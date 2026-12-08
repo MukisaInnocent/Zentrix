@@ -8,6 +8,7 @@ import { withTransaction } from '../../src/db/tx.js';
 import { accountId, move, post } from '../../src/modules/ledger/ledger.js';
 import { setSetting } from '../../src/modules/settings/registry.js';
 import { livePaySignature, type PaymentGateway, type ProviderCommand, type ProviderOutcome } from '../../src/providers/livepay.js';
+import { PaymentGateways } from '../../src/providers/gateways.js';
 import type { Services } from '../../src/services.js';
 import { startTestApp, type TestApp } from '../helpers/app.js';
 import { createStaff, loginStaff, registerMember, type Member } from '../helpers/factories.js';
@@ -45,7 +46,7 @@ class HandGateway implements PaymentGateway {
 
 async function withGateway<T>(gateway: PaymentGateway, fn: () => Promise<T>): Promise<T> {
   const saved = app.services.payments;
-  app.services.payments = gateway;
+  app.services.payments = PaymentGateways.everywhere(gateway);
   try {
     return await fn();
   } finally {
@@ -249,7 +250,7 @@ describe('LivePay collections', () => {
     const member = await registerMember(app);
     const gateway = new HandGateway();
     const secret = 'webhook-secret-for-tests';
-    const services: Services = { ...app.services, payments: gateway, config: { ...app.services.config, livepayWebhookSecret: secret } };
+    const services: Services = { ...app.services, payments: PaymentGateways.everywhere(gateway), config: { ...app.services.config, livepayWebhookSecret: secret } };
     const hook = express();
     hook.post('/hook', express.raw({ type: () => true }), livePayWebhook(services));
     const server = hook.listen(0, '127.0.0.1');

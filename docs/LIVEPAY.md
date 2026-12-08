@@ -70,4 +70,6 @@ Checking open payments without waking the database (owner, 2026-11-01: the datab
 | AWS function outside the VPC | `server/src/lambda/paygate.ts`, `infra/terraform/modules/pexa/paygate.tf` |
 | Tests | `server/test/unit/livepay.test.ts`, `server/test/integration/livepay.test.ts` |
 
+Since 2026-12-08 ObPay runs beside LivePay and staff choose between them in Settings (docs/OBPAY.md).
+
 Not built yet: non-UGX currencies (LivePay needs the network for KES, GHS and XAF), reading the LivePay balance automatically into the balance check, and checking the registered name on a payout number (LivePay's validate-number).

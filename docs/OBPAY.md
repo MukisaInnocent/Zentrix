@@ -1,72 +1,60 @@
-# ObPay: replacing LivePay
+# ObPay
 
-Status: **plan only, nothing built** (2026-12-08). The owner reports LivePay is off and wants to move to ObPay (obpay.online). This page records what we know about ObPay, what to do today while no provider works, and how ObPay plugs into the code. Proposed decision D30 (see the end).
+How Pexerearn uses ObPay (obpay.online, API docs at obpay.online/docs) beside LivePay. Owner, 2026-12-08: LivePay is off, ObPay takes over, and when LivePay is back an admin switches back. Decision D30 in `docs/PLAN.md`; built on branch `feat/obpay`, migration 0045.
 
-## 1. What ObPay is (from its public site, read 2026-12-08)
+## How the two providers work together
 
-| Item | What the site says |
+- Both providers stay connected. Each mobile-money payment method (`payment_channels`) names its provider: `livepay_ug`, `livepay_gh`, and the new ObPay method an admin adds (for example `obpay_ug`). Each has its own clearing account in the ledger.
+- **The switch:** staff console, Settings, **Mobile money provider** (`payments.active_provider`: LivePay or ObPay). It takes effect at once, with no deploy:
+  - members see only that provider's payment methods (manual methods always show);
+  - automatic Uganda payouts and **Send with ...** on approved withdrawals go through it;
+  - a new withdrawal is assigned that provider's method.
+- A payment or payout already started finishes with the provider that started it, whatever the switch says. Its status reads and webhooks still go to that provider.
+- The fallback is LivePay, so deploying this changes nothing until an admin switches.
+
+## What ObPay does here
+
+- **Activation fee and deposits (Uganda, Ghana).** The member approves a PIN prompt from ObPay. ObPay finds MTN or Airtel from the number; no network is picked. The account opens when a status read from ObPay shows success for the same amount, currency and kind (collection).
+- **ObPay keeps its fee out of each collection** (it credits the gross amount less its fee). The status read shows the gross amount, which must equal the fee; the fee is recorded as `provider_charge` from platform revenue, so the ledger matches the ObPay wallet. The LivePay setting "Who pays the LivePay charge" does not apply to ObPay.
+- **Payouts (Uganda only).** Before each payout, ObPay's name check (`/verify-name`) gives the name registered on the member's number; the payout is sent to that name. If the network shares no name, nothing is sent and the withdrawal goes straight to staff review (money stays held); staff pay it by hand or reject and refund. Ghana payouts are not sent through ObPay (no name check there): staff pay them by hand.
+- **Payout fees must be "I pay".** In the ObPay dashboard set payout fees to wallet-paid ("I pay"), so the member receives the full amount and ObPay's fee comes on top from the wallet. With "Recipient pays", ObPay sends the member less: the status read then shows less than the withdrawal, the payout goes to review with a critical alert, and nothing is recorded as paid.
+
+## Safety rules (the same as LivePay's)
+
+- Money moves only on a status read (`GET /transactions/{reference}`) whose amount, currency and kind match. The webhook (`/api/webhooks/obpay`, header `X-ObPay-Signature`, HMAC-SHA256 of the raw body) only triggers that read. ObPay's signature has no timestamp, so a replayed delivery just causes another read.
+- An unclear answer (HTTP 202, 409, a duplicate reference, a timeout, a server error, or a payout answered with `success: false`) is never resent with a new reference: a status read settles it, as ObPay's docs require.
+- An unknown status word, an amount, currency or kind that does not match, no answer after a day, or a success the ledger cannot record goes to staff review with an alert.
+- Before a payout is sent, the ledger must show enough money held on the ObPay method. A new ObPay method starts empty: it fills as members pay through it, or record a channel transfer (Treasury) when real money is moved into the ObPay wallet.
+- Rate limits: ObPay allows 90 requests a minute per merchant; Pexerearn stays well below. Status reads come at most once a minute per request.
+- ObPay has **no sandbox** (its test keys are refused by the live API). Test mode uses the simulator for both providers, and refuses ObPay's keys (`OBPAY_LIVE_...`).
+
+## Switching to ObPay (owner's steps)
+
+1. **Replace the webhook signing secret.** The one pasted into the chat on 2026-12-08 must not be used: in the ObPay dashboard, API Keys, create a new live secret key and a new webhook signing secret.
+2. **ObPay dashboard:** verify the account (KYC); set payout fees to "I pay"; check the UGX wallet is active. No IP whitelist is needed.
+3. **Keys into AWS** (never in git or chat): `aws login --profile Pexerearn-Main`, then `.\infra\scripts\set-obpay-secret.ps1`. It asks for the `sk_live_...` key and the `whsec_...` secret without showing them.
+4. **Deploy** (with the owner's approval): the code and migration 0045, then `terraform apply` in `infra/terraform/new-account/production` (`obpay_enabled = true` is already set; the plan refuses until the keys are in the secret). This gives the API the webhook secret and paygate the secret key.
+5. **Staff console, Payment methods, Add method:** Uganda, How members pay = ObPay, account number = your ObPay merchant ID.
+6. **Staff console, Settings, Mobile money provider = ObPay.** Members now see the ObPay method.
+7. **Test with real money:** one small activation or deposit from your own phone, then one small withdrawal. Check both on the ObPay dashboard and on the payment's detail in the staff console.
+8. Optional: register the webhook in ObPay (`POST /webhooks`, or the dashboard) at `https://pexerearn.com/api/webhooks/obpay`. Every request already carries this address as its `callback_url`, so this is a second path only.
+
+To go back to LivePay later: Settings, Mobile money provider = LivePay. Nothing else changes.
+
+## Not settled with ObPay (ask before large volumes)
+
+- Licence and custody: ObPay's own docs say they do not establish the licence holder, safeguarding account or insolvency protection, and to get written confirmation from ObPay's business team. Its site names no regulator, licence number or company. The support contacts disagree (support@obpay.online, support@obpay.com, a Zoho address in the terms; +256 745 482977 and +256 762 201984).
+- Settlement: how and how fast money moves from the ObPay wallet to the bank.
+- Collection fee amounts for MTN and Airtel Uganda (the pricing page gives none).
+- Every status word ObPay can return (only pending, success and failed are documented; anything else goes to review).
+
+## Where the code is
+
+| Part | File |
 |---|---|
-| Who | "ObPay", business location Fort Portal, Uganda (Terms, last updated 31 October 2026). No legal entity name, company number or street address. |
-| Licence | The pages read name **no regulator and no licence number**. One search summary quoted "Licensed by Bank of Uganda" from the home page; the fetched pages did not show it. Not verified either way. |
-| Markets | UGX (MTN, Airtel), KES, TZS, RWF, BIF, NGN, XOF, ZMW, SLE, CDF, XAF, GHS; USD for card and crypto only. |
-| Sign-up | obpay.online/register: details, email code, National ID or business registration certificate. API keys and a sandbox are in the dashboard (`/dashboard/api-keys`, `/dashboard/api-sandbox`). |
-| API | `https://obpay.online/api/public/v1`. `GET /ping`, `GET /balance?currency=UGX`, `POST /collect`, `POST /payouts`, `GET /transactions/{reference}`, `POST /verify-name` (registered name on a Uganda MTN or Airtel number), `GET /payout-methods`, payment links (`/payment-links`), webhooks (`/webhooks`, "signed", with a test event and a delivery log), refunds, rates, bank payouts (UGX). |
-| Not public | Authentication scheme, request and response fields, status values, webhook signature scheme, phone format, limits, rate limits, IP whitelisting. The docs page shows only the endpoint list; the rest is behind the login. |
-| Uganda fees | Collections: "the verified payment-method fee, deducted after confirmation" (no figure). Payouts by recipient amount: 500 to 60,000: UGX 750; to 500,000: 1,200; to 1,000,000: 2,400; to 5,000,000: 3,500. Payout fee mode "I pay" or "Recipient pays", also applied to API payouts. |
-| Other wallets | Collections 0.5% plus the method fee (TZS, BIF: 1%); payouts 1% plus the method fee; exchange 1.5%. |
-| Contact | support@obpay.online (footer) and support@obpay.com (support page); +256 745 482977 (footer, Terms, WhatsApp link). The support page also shows +256 762 201984, and the Terms give a Zoho address with an unrelated name (obsfashions@zohomail.com). |
-
-Good: a sandbox, a status read by our reference, a balance read, a name check before payouts (LivePay lacked one), payment links, fees lower than many aggregators for payouts.
-
-Warning signs: the business is new (terms dated five weeks ago), no licence or legal entity is shown, and the contact details disagree with each other. ObPay will hold members' activation fees and the payout float, so these must be cleared before real money goes there (section 5).
-
-## 2. Today, while LivePay is off (no code needed)
-
-These are staff console steps for an admin; nothing here touches the code.
-
-1. **Countries and fees: switch `auto_payout` off for Uganda and Ghana.** Otherwise every withdrawal is sent to LivePay at once. Withdrawals then wait for staff, who pay them by hand (Accept, with the payout's transaction ID).
-2. **Payment methods: add a manual method for Uganda (and Ghana)** so members can still activate and deposit: a merchant code or number with instructions, or a payment link (`pay_url`: members open it, pay, then claim with the reference; staff approve). An ObPay payment link works here as soon as the ObPay account is open, with no code change. Leave the LivePay method in place (it cannot be removed while the ledger says it holds money), but edit its name or instructions to say it is not working, or members keep choosing it.
-3. **Money at LivePay.** Whatever the LivePay wallet holds is still members' and platform money in the ledger (Overall balance page). Find out from LivePay whether it can be withdrawn. When it is moved to a bank or to ObPay, record it as a Treasury channel transfer so the ledger follows it. If it is frozen or lost, tell us: the balance check will start to show a deficit and withdrawals may pause (rule 6).
-4. **Open LivePay requests.** Requests already sent stay in review; settle each one against the LivePay dashboard (if it is reachable), as today.
-
-## 3. How ObPay fits the code
-
-The provider layer was built so a second provider plugs in without touching deposits, withdrawals or the ledger. A method is a `payment_channels` row with `provider = 'obpay'`; collections and payouts become commands, and money moves only through `applyOutcome` on a status read (`GET /transactions/{reference}`) whose amount and currency match. The ObPay webhook only triggers that read.
-
-| Step | Work |
-|---|---|
-| Migration 0045 | Allow `'obpay'` in the provider CHECKs on `payment_channels`, `provider_requests` and `provider_calls`. |
-| `server/src/providers/obpay.ts` | `ObPayClient implements ProviderExecutor`: collect, payout, status, balance, `verify-name`; status mapping (unknown words go to review); webhook signature check. Written from ObPay's real docs and checked in their sandbox. |
-| Gateways | Today one provider per deployment (`PAYMENT_PROVIDER`). Change to one gateway per provider, chosen by the channel's `provider`; paygate (AWS) runs each command by `command.provider`. LivePay stays in the code, switched off, until its money is settled. |
-| Config and secrets | `OBPAY_API_KEY`, `OBPAY_WEBHOOK_SECRET` (and whatever else ObPay's auth needs) in the production secret; never in git or chat. Test mode refuses live ObPay keys; the simulator stays the default. |
-| Webhook | `POST /api/webhooks/obpay`, registered in the ObPay dashboard as `https://pexerearn.com/api/webhooks/obpay`. |
-| Payouts | Call `verify-name` before a payout and send to review if the number is not registered. Payout fee mode must be "I pay", so the member receives exactly the amount we record; the fee is recorded as `provider_charge` from platform revenue. |
-| Charges on collections | Same setting as LivePay (`charge_payer`): decide whether ObPay's fee is taken from the money received (then a UGX 19,000 activation arrives short, and platform revenue covers it). |
-| Staff console, member pages | Payment methods offers ObPay; Activate and Deposit pages show the prompt flow for ObPay methods (today's code checks for `'livepay'` in a few places); Overall balance reads ObPay's balance. |
-| AWS | paygate already has the fixed IP 63.33.87.40; whitelist it at ObPay if they whitelist. Terraform: `obpay_enabled` like `livepay_enabled`, applied with the owner's approval. |
-| Tests | Unit tests for the client (amount, status, signature) and integration tests for collect, payout, mismatch, duplicate reference and webhook, as LivePay has, written first (money code). |
-
-Rough size: two to three days of work once ObPay's API docs are in hand, then a sandbox test and one small real payment and payout before switching members over.
-
-## 4. Order of work
-
-1. Owner opens the ObPay business account and gets the answers in section 5.
-2. Owner sends us ObPay's full API documentation (a PDF or export from the dashboard; not the keys).
-3. We build on this branch with the simulator and tests, then try ObPay's sandbox locally.
-4. Owner puts the live keys in the production secret with a script (as `set-livepay-secret.ps1`).
-5. Deploy with the owner's approval; add the ObPay method for Uganda; one small real collection and payout, checked on the ObPay dashboard.
-6. Switch Uganda's `auto_payout` back on; retire the LivePay method once its money is settled.
-
-## 5. Ask ObPay before sending them money
-
-1. Licence: which licence do you hold, from which regulator, and its number? If you work through a licensed partner, which one? (Check the answer on the Bank of Uganda's public list of licensed payment service providers.)
-2. Legal entity: company name and registration number, and the one official support email and phone.
-3. Settlement: how and how fast can we withdraw our wallet balance to our bank? Is there a minimum or a hold?
-4. API: full documentation; authentication; webhook signature scheme; every transaction status value; phone number format; per-transaction and daily limits; rate limits; IP whitelisting.
-5. Collections fee for MTN and Airtel Uganda: how much, and is it taken from the amount received or charged to the payer?
-6. Sandbox: does it behave like live (prompts, failures, webhooks)?
-7. Ghana and Kenya: are GHS and KES collections and payouts by mobile money live today?
-
-## 6. Proposed decision D30 (needs the owner's yes)
-
-ObPay replaces LivePay as the mobile-money provider, added as a second provider under the same rules as D29 (money moves only on a matching status read; webhooks only trigger a read). LivePay stays in the code, switched off, until its balance is settled. No real money goes to ObPay until the answers in section 5 are in and the licence is checked.
+| ObPay client, name check, webhook signature | `server/src/providers/obpay.ts` |
+| One gateway per provider; the simulator stands in for both | `server/src/providers/gateways.ts` |
+| Collections, payouts, applying results, webhooks, the switch | `server/src/modules/payments/provider.ts` |
+| Provider names allowed in the database | `server/migrations/0045_obpay_provider.sql` |
+| AWS function that calls both providers | `server/src/lambda/paygate.ts`, `infra/terraform/modules/pexa/paygate.tf` |
+| Tests | `server/test/unit/obpay.test.ts`, `server/test/integration/obpay.test.ts` |

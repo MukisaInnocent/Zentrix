@@ -6,7 +6,8 @@ import { markerFor, watchKey } from './paywatch.js';
 // answer an outcome; modules/payments/provider.ts applies outcomes to the ledger. A webhook never moves money by
 // itself: it only triggers a status read, because LivePay's signature does not cover the amount.
 
-export type ProviderName = 'livepay' | 'simulator';
+// The provider that handles a request; 'simulator' in test mode (it stands in for either real provider).
+export type ProviderName = 'livepay' | 'obpay' | 'simulator';
 export type CommandOp = 'collect' | 'payout' | 'status';
 
 export interface ProviderCommand {
@@ -21,6 +22,8 @@ export interface ProviderCommand {
   description?: string;
   // The mobile-money network; LivePay needs it for every currency except UGX (owner, 2026-11-11: Ghana).
   network?: string;
+  // Collections: the name ObPay shows with the request (the member's username; we keep no full names).
+  customerName?: string;
   // When the command was made. A collection or payout older than COMMAND_TTL_MS is never sent (a late queue retry).
   createdAt?: string;
 }
@@ -72,6 +75,13 @@ export interface ProviderOutcome {
   network?: string;
   message?: string;
   httpStatus?: number;
+  // Status reads: which kind of request the provider says this reference is, when it says (ObPay).
+  kind?: 'collect' | 'payout';
+  // Collect and payout: our own client refused before calling the provider (ObPay: the payout name check), so no
+  // money can have moved. A payout then goes straight to staff review instead of waiting for a status read.
+  notSent?: boolean;
+  // Payout accepted, but the provider says the member receives less than the amount (ObPay set to "Recipient pays").
+  shortPayout?: boolean;
 }
 
 export interface ProviderExecutor {
@@ -238,23 +248,6 @@ export class S3HandoffGateway implements PaymentGateway {
     }));
     return [];
   }
-}
-
-export interface GatewayConfig {
-  paymentProvider: 'none' | 'simulator' | 'livepay';
-  livepayApiKey: string | null;
-  livepayAccountNumber: string | null;
-  livepayBaseUrl: string;
-  paygateS3Bucket: string | null;
-}
-
-export function createGateway(config: GatewayConfig): PaymentGateway | null {
-  if (config.paymentProvider === 'none') return null;
-  if (config.paymentProvider === 'simulator') return new DirectGateway('simulator', new SimulatedProvider());
-  if (config.paygateS3Bucket) return new S3HandoffGateway('livepay', config.paygateS3Bucket);
-  return new DirectGateway('livepay', new LivePayClient({
-    apiKey: config.livepayApiKey ?? '', accountNumber: config.livepayAccountNumber ?? '', baseUrl: config.livepayBaseUrl,
-  }));
 }
 
 // LivePay webhook signature (docs.livepay.me/webhooks): header "t=<timestamp>,v=<hex>", HMAC-SHA256 with the webhook

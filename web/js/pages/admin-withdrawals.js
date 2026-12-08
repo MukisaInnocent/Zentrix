@@ -1,6 +1,6 @@
 import { api } from '../core/api.js';
 import { $, h, on } from '../core/dom.js';
-import { act, ago, askForm, checkProvider, copyable, debounce, emptyRow, kv, live, money, moneyPost, pager, panel, providerPanel, queryParam, segmented, sheet, statusBadge, timeline, when } from '../admin/kit.js';
+import { act, ago, askForm, checkProvider, copyable, debounce, emptyRow, kv, live, money, moneyPost, pager, panel, providerName, providerPanel, queryParam, segmented, sheet, statusBadge, timeline, when } from '../admin/kit.js';
 
 // Withdrawal queue. Accept (an admin for large amounts: approve, send the money from the business channel to the
 // member's verified phone, and record it as paid in one step) or Reject and refund. Failed or cancelled requests return the funds. Where LivePay
@@ -121,17 +121,18 @@ async function openWithdrawal(id) {
 
   const actions = [];
   if (w.status === 'processing' && inFlight) {
-    actions.push(h('span', { class: 'zx-hint' }, 'LivePay is sending this payout. It finishes by itself.'));
-    actions.push(button('Check with LivePay', '', async () => {
+    actions.push(h('span', { class: 'zx-hint' }, `${providerName(request.provider)} is sending this payout. It finishes by itself.`));
+    actions.push(button(`Check with ${providerName(request.provider)}`, '', async () => {
       if (await act(() => checkProvider(request.reference), 'Status checked.')) await openWithdrawalAgain();
     }));
   } else if (['requested', 'approved', 'processing'].includes(w.status)) {
     actions.push(reject);
     if (w.status === 'requested' && w.needsAdminApproval && !you.canApproveLarge) actions.push(h('span', { class: 'zx-hint' }, 'Waiting for an admin to accept.'));
     else {
-      if (provider?.payoutChannel && w.status === 'approved') actions.push(button('Send with LivePay', '', async () => {
+      const via = providerName(provider?.payoutChannel?.provider);
+      if (provider?.payoutChannel && w.status === 'approved') actions.push(button(`Send with ${via}`, '', async () => {
         if (await askForm({
-          title: 'Send with LivePay', text: `LivePay sends ${money(w.amountMinor, w.currency)} to ${w.payoutPhone} from ${provider.payoutChannel.name}. The result is recorded by itself. This moves real money in live mode.`,
+          title: `Send with ${via}`, text: `${via} sends ${money(w.amountMinor, w.currency)} to ${w.payoutPhone} from ${provider.payoutChannel.name}. The result is recorded by itself. This moves real money in live mode.`,
           submitLabel: 'Send now', tone: 'success',
           fields: [{ name: 'note', label: 'Note (optional)', type: 'textarea' }],
           submit: v => moneyPost(`/api/admin/payments/withdrawals/${w.id}/send-provider`, v.note ? { note: v.note } : {}),

@@ -107,7 +107,7 @@ resource "aws_s3_bucket_notification" "outbox" {
   }
   # LivePay commands for the paygate function, and its results for the jobs function (paygate.tf).
   dynamic "queue" {
-    for_each = var.livepay_enabled ? [1] : []
+    for_each = local.paygate_on ? [1] : []
     content {
       queue_arn     = aws_sqs_queue.paygate[0].arn
       events        = ["s3:ObjectCreated:*"]
@@ -115,7 +115,7 @@ resource "aws_s3_bucket_notification" "outbox" {
     }
   }
   dynamic "lambda_function" {
-    for_each = var.livepay_enabled ? [1] : []
+    for_each = local.paygate_on ? [1] : []
     content {
       lambda_function_arn = aws_lambda_function.jobs.arn
       events              = ["s3:ObjectCreated:*"]

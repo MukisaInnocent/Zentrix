@@ -67,6 +67,14 @@ export const SETTING_DEFS = {
   // fee, and the charge is recorded from platform revenue. 'member': the member's prompt includes the charge, so
   // the LivePay account receives the full fee. A status read showing the fee plus the charge always counts as paid
   // by the member. Payouts are not affected.
+  // Owner, 2026-12-08: LivePay is off and ObPay takes over; when LivePay is back an admin switches here, with no
+  // deploy. Members see only this provider's payment methods, and automatic and staff payouts go through it. Payments
+  // already started finish with the provider that started them. The fallback keeps today's behaviour.
+  'payments.active_provider': {
+    schema: z.enum(['livepay', 'obpay']),
+    fallback: 'livepay',
+    description: 'The mobile money provider members pay through and payouts are sent with: LivePay or ObPay.',
+  },
   'livepay.charge_payer': {
     schema: z.enum(['platform', 'member']),
     fallback: 'platform',

@@ -13,7 +13,7 @@ import { authRouter } from './modules/auth/routes.js';
 import { chatRouter } from './modules/chat/routes.js';
 import { unsubscribeRouter } from './modules/email/unsubscribe.js';
 import { resendWebhook } from './modules/email/webhook.js';
-import { livePayWebhook } from './modules/payments/provider.js';
+import { livePayWebhook, obPayWebhook } from './modules/payments/provider.js';
 import { metaRouter, referenceRouter } from './modules/countries/routes.js';
 import { paymentsRouter } from './modules/payments/routes.js';
 import { referralsRouter } from './modules/referrals/routes.js';
@@ -70,6 +70,8 @@ export function createApp(services: Services): express.Express {
   // Server to server: LivePay reports payment results (modules/payments/provider.ts). Signature only; it moves no money
   // by itself, it reads the status back from LivePay.
   app.post('/api/webhooks/livepay', express.raw({ type: () => true, limit: '64kb' }), livePayWebhook(services));
+  // ObPay (owner, 2026-12-08) the same way: the HMAC of the raw body, then a status read.
+  app.post('/api/webhooks/obpay', express.raw({ type: () => true, limit: '64kb' }), obPayWebhook(services));
 
   // Mail programs unsubscribe members with a signed link, outside the session, CSRF and Origin checks
   // (modules/email/unsubscribe.ts).

@@ -1,17 +1,24 @@
 # LivePay (owner, 2026-10-30; docs/PLAN.md D29). The API has no internet, so it leaves each provider command in the
 # outbox bucket under paygate/commands/; S3 notifies this queue; the paygate function (outside the VPC) calls LivePay
 # and writes the outcome under paygate/results/, which starts the jobs function (storage.tf) to apply it.
-# Everything here exists only while livepay_enabled is true. LivePay has no sandbox: in test mode it needs the
-# deliberate livepay_trial switch (owner, 2026-10-30, staging), and the keys must already be in the app secret.
+# Everything here exists while livepay_enabled or obpay_enabled is true (owner, 2026-12-08: ObPay beside LivePay;
+# each command names its provider and paygate holds both sets of keys). LivePay has no sandbox: in test mode it needs
+# the deliberate livepay_trial switch (owner, 2026-10-30, staging), and the keys must already be in the app secret.
+# ObPay has no sandbox either and runs in live mode only.
 locals {
-  livepay = var.livepay_enabled ? 1 : 0
+  paygate_on = var.livepay_enabled || var.obpay_enabled
+  # Named after LivePay from before ObPay; it counts the paygate pieces both providers share.
+  livepay = local.paygate_on ? 1 : 0
+  obpay_keys_present = nonsensitive(alltrue([
+    for k in ["OBPAY_LIVE_SECRET_KEY", "OBPAY_LIVE_WEBHOOK_SECRET"] : try(local.app_secret[k], "") != ""
+  ]))
   livepay_keys_present = nonsensitive(alltrue([
     for k in ["LIVEPAY_LIVE_API_KEY", "LIVEPAY_LIVE_WEBHOOK_SECRET", "LIVEPAY_ACCOUNT_NUMBER"] : try(local.app_secret[k], "") != ""
   ]))
 }
 
 resource "terraform_data" "livepay_guard" {
-  count = local.livepay
+  count = var.livepay_enabled ? 1 : 0
   lifecycle {
     precondition {
       condition     = var.app_mode == "live" || var.livepay_trial
@@ -20,6 +27,20 @@ resource "terraform_data" "livepay_guard" {
     precondition {
       condition     = local.livepay_keys_present
       error_message = "Add LIVEPAY_LIVE_API_KEY, LIVEPAY_LIVE_WEBHOOK_SECRET and LIVEPAY_ACCOUNT_NUMBER to the app secret first (docs/LIVEPAY.md)."
+    }
+  }
+}
+
+resource "terraform_data" "obpay_guard" {
+  count = var.obpay_enabled ? 1 : 0
+  lifecycle {
+    precondition {
+      condition     = var.app_mode == "live"
+      error_message = "ObPay moves real money and has no sandbox: it runs in live mode only."
+    }
+    precondition {
+      condition     = local.obpay_keys_present
+      error_message = "Add OBPAY_LIVE_SECRET_KEY and OBPAY_LIVE_WEBHOOK_SECRET to the app secret first (infra/scripts/set-obpay-secret.ps1, docs/OBPAY.md)."
     }
   }
 }
@@ -130,12 +151,14 @@ resource "aws_lambda_function" "paygate" {
       APP_MODE               = var.app_mode
       LIVEPAY_LIVE_API_KEY   = try(local.app_secret.LIVEPAY_LIVE_API_KEY, "")
       LIVEPAY_ACCOUNT_NUMBER = try(local.app_secret.LIVEPAY_ACCOUNT_NUMBER, "")
+      OBPAY_LIVE_SECRET_KEY  = var.obpay_enabled ? try(local.app_secret.OBPAY_LIVE_SECRET_KEY, "") : ""
+      OBPAY_WEBHOOK_URL      = "${local.public_origin}/api/webhooks/obpay"
       PAYGATE_S3_BUCKET      = aws_s3_bucket.outbox.bucket
       LOG_LEVEL              = "info"
       MAINTENANCE_MODE       = var.maintenance_mode
     }
   }
-  depends_on = [aws_cloudwatch_log_group.paygate, aws_iam_role_policy_attachment.paygate_logs, aws_iam_role_policy_attachment.paygate_vpc, terraform_data.livepay_guard, aws_route_table_association.egress]
+  depends_on = [aws_cloudwatch_log_group.paygate, aws_iam_role_policy_attachment.paygate_logs, aws_iam_role_policy_attachment.paygate_vpc, terraform_data.livepay_guard, terraform_data.obpay_guard, aws_route_table_association.egress]
 }
 
 resource "aws_lambda_event_source_mapping" "paygate" {

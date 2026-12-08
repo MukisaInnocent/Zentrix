@@ -41,12 +41,15 @@ locals {
     FX_S3_BUCKET = aws_s3_bucket.outbox.bucket
     # Site visitor counts for the staff Events page: the visits function leaves them under stats/visits/.
     VISITS_S3_BUCKET = var.visitor_logs_enabled ? aws_s3_bucket.outbox.bucket : ""
-    # Mobile money (paygate.tf): off (manual payments) until enabled; then LivePay through the S3 handoff.
-    PAYMENT_PROVIDER            = var.livepay_enabled ? "livepay" : "none"
-    PAYGATE_S3_BUCKET           = var.livepay_enabled ? aws_s3_bucket.outbox.bucket : ""
+    # Mobile money (paygate.tf): off (manual payments) until enabled; then LivePay and/or ObPay through the S3
+    # handoff. Staff choose which one members use (Settings, Mobile money provider).
+    PAYMENT_PROVIDER            = local.paygate_on ? join(",", compact([var.livepay_enabled ? "livepay" : "", var.obpay_enabled ? "obpay" : ""])) : "none"
+    PAYGATE_S3_BUCKET           = local.paygate_on ? aws_s3_bucket.outbox.bucket : ""
     LIVEPAY_LIVE_WEBHOOK_SECRET = var.livepay_enabled ? try(local.app_secret.LIVEPAY_LIVE_WEBHOOK_SECRET, "") : ""
     LIVEPAY_WEBHOOK_URL         = "${local.public_origin}/api/webhooks/livepay"
     LIVEPAY_TRIAL               = tostring(var.livepay_trial)
+    OBPAY_LIVE_WEBHOOK_SECRET   = var.obpay_enabled ? try(local.app_secret.OBPAY_LIVE_WEBHOOK_SECRET, "") : ""
+    OBPAY_WEBHOOK_URL           = "${local.public_origin}/api/webhooks/obpay"
     LOG_LEVEL                   = "info"
     MAINTENANCE_MODE            = var.maintenance_mode
     # Viewer -> CloudFront -> API Gateway -> Lambda.
@@ -87,7 +90,7 @@ resource "aws_iam_role_policy" "vpc_fn_outbox" {
       { Effect = "Allow", Action = ["s3:PutObject"], Resource = "${aws_s3_bucket.outbox.arn}/paygate/commands/*" },
       { Effect = "Allow", Action = ["s3:GetObject", "s3:DeleteObject"], Resource = "${aws_s3_bucket.outbox.arn}/paygate/results/*" },
       { Effect = "Allow", Action = ["s3:PutObject", "s3:DeleteObject"], Resource = "${aws_s3_bucket.outbox.arn}/paygate/watch/*" },
-      # LivePay's balance saved by paygate, read by the staff Overall balance page.
+      # The providers' balances saved by paygate, read by the staff Overall balance page.
       { Effect = "Allow", Action = ["s3:GetObject"], Resource = "${aws_s3_bucket.outbox.arn}/paygate/balance/*" },
     ]
   })

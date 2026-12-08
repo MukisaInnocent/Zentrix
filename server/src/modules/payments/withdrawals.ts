@@ -5,6 +5,7 @@ import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { basisPointsOf } from '../../lib/money.js';
 import type { Role } from '../auth/context.js';
 import { accountId, InsufficientFundsError, post, type Leg } from '../ledger/ledger.js';
+import { getSetting } from '../settings/registry.js';
 import { memberInfo, newReference, requireActive, requireConfig, settleDebt, sourceAccount, type BalanceSource } from '../wallet/service.js';
 import { assertNotPaused, channelByCode, listChannels, normalizeTxnId, setActor, settleProviderRequest } from './common.js';
 
@@ -150,9 +151,13 @@ export async function requestWithdrawal(
   await assertNotPaused(db, 'withdrawals_paused', member.currency);
   // A debt from a moved referral reward is repaid from the balance before anything can be withdrawn from it.
   await settleDebt(db, userId, member.currency);
-  // The member does not pick a network: the request is assigned to the first payout channel for their country,
-  // and staff confirm which channel they really paid from when they record the payout.
-  const channel = (await listChannels(db, { currency: member.currency, country: member.countryCode })).find(c => c.payoutsEnabled);
+  // The member does not pick a network: the request is assigned to a payout channel for their country (the chosen
+  // provider's method first, owner 2026-12-08, then a manual one, then any other), and staff confirm which channel
+  // they really paid from when they record the payout.
+  const active = await getSetting(db, 'payments.active_provider');
+  const rank = (p: string | null) => (p === active ? 0 : p === null ? 1 : 2);
+  const channel = (await listChannels(db, { currency: member.currency, country: member.countryCode }))
+    .filter(c => c.payoutsEnabled).sort((x, y) => rank(x.provider) - rank(y.provider))[0];
   if (!channel) throw badRequest('payments.channel_unavailable', 'Payouts are not set up for your country yet. Please contact support.');
   const quote = await quoteWithdrawal(db, userId, input.amountMinor);
   const amount = input.amountMinor;

@@ -23,6 +23,12 @@ variable "livepay_enabled" {
   default     = false
 }
 
+variable "obpay_enabled" {
+  description = "Owner, 2026-12-08: also connect ObPay (obpay.online, docs/OBPAY.md) through paygate. Staff then choose LivePay or ObPay in Settings without a deploy. Live mode only: ObPay has no sandbox. Needs OBPAY_LIVE_SECRET_KEY and OBPAY_LIVE_WEBHOOK_SECRET in the app secret."
+  type        = bool
+  default     = false
+}
+
 variable "livepay_trial" {
   description = "Owner, 2026-10-30: let LivePay run with real keys while the site is in test mode, to try it on staging. LivePay payments then move REAL money."
   type        = bool

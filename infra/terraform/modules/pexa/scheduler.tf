@@ -43,7 +43,7 @@ locals {
     },
     # Only with LivePay: the database-side backstop (each run wakes a paused database); paygate_watch does the
     # minute-by-minute checks without it.
-  var.livepay_enabled ? { payments = var.payments_schedule } : {})
+  local.paygate_on ? { payments = var.payments_schedule } : {})
 }
 
 resource "aws_scheduler_schedule" "jobs" {

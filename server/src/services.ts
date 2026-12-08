@@ -3,7 +3,7 @@ import { createPool, type Pool } from './db/pool.js';
 import type { Logger } from './lib/logger.js';
 import { createFxSource, type FxSource } from './providers/fx.js';
 import { createGeoIp, type GeoIp } from './providers/geoip.js';
-import { createGateway, type PaymentGateway } from './providers/livepay.js';
+import { createGateways, type PaymentGateways } from './providers/gateways.js';
 import { createMailer, type Mailer } from './providers/mail.js';
 import { createSmsSender, type SmsSender } from './providers/sms.js';
 import { createProviderBalance, type ProviderBalanceSource } from './providers/provider-balance.js';
@@ -18,11 +18,11 @@ export interface Services {
   sms: SmsSender;
   geoip: GeoIp;
   fx: FxSource | null;
-  // Mobile-money provider (LivePay or the simulator); null when payments are manual only.
-  payments: PaymentGateway | null;
+  // Mobile-money providers (LivePay, ObPay, or the simulator for both); null when payments are manual only.
+  payments: PaymentGateways | null;
   // Daily site visitor counts (AWS only); null elsewhere.
   visits: VisitsSource | null;
-  // LivePay's real balance for the Overall balance page; null without LivePay.
+  // The providers' real balances for the Overall balance page; null without a real provider.
   providerBalance: ProviderBalanceSource | null;
   now: () => Date;
 }
@@ -46,7 +46,7 @@ export function createServices(config: Config, logger: Logger, overrides: Partia
     sms: overrides.sms ?? createSmsSender(config, pool),
     geoip: overrides.geoip ?? createGeoIp(config),
     fx: overrides.fx !== undefined ? overrides.fx : createFxSource(config),
-    payments: overrides.payments !== undefined ? overrides.payments : createGateway(config),
+    payments: overrides.payments !== undefined ? overrides.payments : createGateways(config),
     visits: overrides.visits !== undefined ? overrides.visits : createVisitsSource(config),
     providerBalance: overrides.providerBalance !== undefined ? overrides.providerBalance : createProviderBalance(config),
     now: overrides.now ?? (() => new Date()),

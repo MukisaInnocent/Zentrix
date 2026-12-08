@@ -117,7 +117,7 @@ describe('payment provider configuration', () => {
 
   it('loads LivePay keys in test mode only with the deliberate staging trial switch', () => {
     const trial = { ...base, LIVEPAY_TRIAL: 'true', PAYMENT_PROVIDER: 'livepay', LIVEPAY_LIVE_WEBHOOK_SECRET: 's', PAYGATE_S3_BUCKET: 'pexa-outbox' };
-    expect(loadConfig(trial).paymentProvider).toBe('livepay');
+    expect(loadConfig(trial)).toMatchObject({ paymentProvider: 'live', paymentProviders: ['livepay'] });
     // Other live-only secrets still stop test mode.
     expect(() => loadConfig({ ...trial, PAYMENT_PROVIDER_LIVE_API_KEY: 'x' })).toThrow(/live-only secrets/);
     // The trial still needs the webhook secret.

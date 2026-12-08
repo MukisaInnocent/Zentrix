@@ -1,6 +1,6 @@
 import { api } from '../core/api.js';
 import { $, h } from '../core/dom.js';
-import { act, askForm, emptyRow, queryParam } from '../admin/kit.js';
+import { act, askForm, emptyRow, providerName, queryParam } from '../admin/kit.js';
 import { toast } from '../core/toast.js';
 
 // Payment methods per country: add, edit, switch on or off, remove (archive) and restore. Every change is audited
@@ -44,8 +44,12 @@ async function addMethod() {
       { name: 'country', label: 'Country', type: 'select', required: true, value: state.country || 'UG', options: countries.map(c => ({ value: c.code, label: `${c.name} (${c.currency_code})` })) },
       {
         name: 'provider', label: 'How members pay', type: 'select', value: '',
-        options: [{ value: '', label: 'Manual: members send money and enter the transaction ID' }, { value: 'livepay', label: 'LivePay: a payment prompt on the member’s phone (Uganda and Ghana)' }],
-        hint: 'Cannot be changed later. With LivePay, enter the LivePay account number below; payouts are sent through LivePay.',
+        options: [
+          { value: '', label: 'Manual: members send money and enter the transaction ID' },
+          { value: 'livepay', label: 'LivePay: a payment prompt on the member’s phone (Uganda and Ghana)' },
+          { value: 'obpay', label: 'ObPay: a payment prompt on the member’s phone (Uganda; Ghana prompts only)' },
+        ],
+        hint: 'Cannot be changed later. With LivePay, enter the LivePay account number below; with ObPay, your ObPay merchant ID. Members see only the provider chosen in Settings (Mobile money provider), and payouts go through it.',
       },
       {
         name: 'currency', label: 'Currency', type: 'select', value: '',
@@ -105,7 +109,7 @@ async function load() {
   const channels = (await api.get(`/api/admin/payments/channels?${params}`)).channels.filter(c => !c.adminOnly);
   $('#rows').replaceChildren(...(channels.length ? channels.map(c => h('tr', {},
     h('td', {}, `${countryName(c.countryCode)} (${c.currency})`),
-    h('td', { class: 'zx-td-strong' }, c.name, c.provider ? h('div', { class: 'zx-hint' }, 'LivePay') : null, c.removedAt ? h('div', { class: 'zx-hint' }, 'Removed') : null),
+    h('td', { class: 'zx-td-strong' }, c.name, c.provider ? h('div', { class: 'zx-hint' }, providerName(c.provider)) : null, c.removedAt ? h('div', { class: 'zx-hint' }, 'Removed') : null),
     h('td', {}, c.accountName),
     h('td', { class: 'zx-td-mono' }, c.accountNumber),
     h('td', { class: 'zx-td-mono' }, c.ussdCode ?? '-'),

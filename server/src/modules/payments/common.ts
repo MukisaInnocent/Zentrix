@@ -19,8 +19,8 @@ export interface Channel {
   depositsEnabled: boolean;
   payoutsEnabled: boolean;
   removedAt: Date | null;
-  // Set when a provider API (LivePay) runs this method; empty for a manual method.
-  provider: 'livepay' | null;
+  // Set when a provider API (LivePay or ObPay) runs this method; empty for a manual method.
+  provider: 'livepay' | 'obpay' | null;
   // The system's 'Paid to admin' method (owner, 2026-11-02): hidden from members, used only by admin activations.
   adminOnly: boolean;
 }
@@ -28,7 +28,7 @@ export interface Channel {
 interface ChannelRow {
   id: string; code: string; name: string; country_code: string; currency_code: string; account_name: string; account_number: string;
   instructions: string | null; ussd_code: string | null; merchant_code: string | null; pay_url: string | null; deposits_enabled: boolean; payouts_enabled: boolean;
-  removed_at: Date | null; provider: 'livepay' | null; admin_only: boolean;
+  removed_at: Date | null; provider: 'livepay' | 'obpay' | null; admin_only: boolean;
 }
 
 const toChannel = (r: ChannelRow): Channel => ({
@@ -121,7 +121,7 @@ export async function settleProviderRequest(
   );
   if (!open) return;
   if (open.status !== 'review') {
-    throw conflict('payments.provider_in_flight', 'LivePay is still handling this payment. Wait for its answer, or use Check with LivePay.');
+    throw conflict('payments.provider_in_flight', 'The mobile money provider is still handling this payment. Wait for its answer, or use Check with the provider.');
   }
   await db.query(
     'UPDATE provider_requests SET status = $2, completed_at = now(), message = $3 WHERE id = $1',

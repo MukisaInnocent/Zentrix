@@ -53,6 +53,14 @@ const KNOWN = {
     show: v => `${v.daily.toLocaleString()} a day · ${v.monthly.toLocaleString()} a month · ${v.reserved.toLocaleString()} kept for members`,
     read: v => ({ daily: Number(v.daily), monthly: Number(v.monthly), reserved: Number(v.reserved) }),
   },
+  'payments.active_provider': {
+    title: 'Mobile money provider',
+    fields: [{ name: 'provider', label: 'Members pay and are paid through', type: 'select', options: [{ value: 'livepay', label: 'LivePay' }, { value: 'obpay', label: 'ObPay' }] }],
+    hint: 'Members see only this provider\'s payment methods, and automatic and staff payouts go through it. Payments already started finish with the provider that started them. Check that this provider has a payment method for each country first.',
+    toForm: v => ({ provider: v }),
+    show: v => (v === 'obpay' ? 'ObPay' : 'LivePay'),
+    read: v => v.provider,
+  },
   'livepay.charge_payer': {
     title: 'Who pays the LivePay charge',
     fields: [{ name: 'payer', label: 'Paid by', type: 'select', options: [{ value: 'platform', label: 'The platform (LivePay keeps it out of the fee)' }, { value: 'member', label: 'The member (added to the payment prompt)' }] }],

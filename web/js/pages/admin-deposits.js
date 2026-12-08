@@ -1,7 +1,7 @@
 import { api } from '../core/api.js';
 import { $, h, on } from '../core/dom.js';
 import { minorToDecimal, loadCurrencies } from '../core/format.js';
-import { act, ago, askForm, checkProvider, copyable, debounce, emptyRow, kv, live, money, moneyPost, pager, panel, providerPanel, queryParam, segmented, sheet, statusBadge, timeline, when } from '../admin/kit.js';
+import { act, ago, askForm, checkProvider, copyable, debounce, emptyRow, kv, live, money, moneyPost, pager, panel, providerName, providerPanel, queryParam, segmented, sheet, statusBadge, timeline, when } from '../admin/kit.js';
 
 // Deposit queue. Staff open a claim, find the payment on the channel statement (same transaction ID, sender
 // and amount), then confirm the amount actually received or reject it with a reason the member will see.
@@ -97,9 +97,9 @@ async function openDeposit(id) {
   );
 
   if (d.status !== 'pending') return view.setActions();
-  // A LivePay payment settles by itself; staff step in only when it needs a check (review).
+  // A provider payment (LivePay or ObPay) settles by itself; staff step in only when it needs a check (review).
   if (provider && ['queued', 'sent', 'pending'].includes(provider.status)) {
-    const check = h('button', { type: 'button', class: 'zx-btn' }, 'Check with LivePay');
+    const check = h('button', { type: 'button', class: 'zx-btn' }, `Check with ${providerName(provider.provider)}`);
     check.addEventListener('click', async () => {
       if (await act(() => checkProvider(provider.reference), 'Status checked.')) {
         view.close();

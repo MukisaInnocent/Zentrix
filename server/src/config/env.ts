@@ -48,9 +48,11 @@ const EnvSchema = z.object({
   // AWS: the bucket where the visits function leaves the daily visitor counts for the staff Events page. Empty: none.
   VISITS_S3_BUCKET: z.string().regex(/^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/).optional(),
   GEOIP_PROVIDER: z.enum(['none', 'test-header']).default('none'),
-  // Mobile-money provider API (owner, 2026-10-30: LivePay). Default: the simulator in test mode, none in live mode.
-  // LivePay has no sandbox, so its keys carry LIVE in their names and test mode refuses to start with them.
-  PAYMENT_PROVIDER: z.enum(['none', 'simulator', 'livepay']).optional(),
+  // Mobile-money provider APIs (owner, 2026-10-30: LivePay; 2026-12-08: ObPay beside it, an admin picks which one
+  // members use). 'none', 'simulator', or a comma list of real providers ("livepay,obpay"). Default: the simulator in
+  // test mode, none in live mode. Neither provider has a sandbox, so their keys carry LIVE in their names and test
+  // mode refuses to start with them.
+  PAYMENT_PROVIDER: z.string().regex(/^(none|simulator|(livepay|obpay)(,(livepay|obpay))?)$/, 'none, simulator, livepay, obpay or livepay,obpay').optional(),
   LIVEPAY_LIVE_API_KEY: z.string().optional(),
   LIVEPAY_LIVE_WEBHOOK_SECRET: z.string().optional(),
   LIVEPAY_ACCOUNT_NUMBER: z.string().regex(/^$|^[A-Za-z0-9]{4,40}$/).optional(),
@@ -61,6 +63,12 @@ const EnvSchema = z.object({
   // Owner, 2026-10-30: try real LivePay on staging before go-live. Only this switch lets LivePay's keys load in test
   // mode; every LivePay payment then moves REAL money even though the site is in test mode. Refused in live mode.
   LIVEPAY_TRIAL: z.stringbool().default(false),
+  // ObPay (obpay.online, docs/OBPAY.md): the secret key (sk_live_...) and the webhook signing secret (whsec_...).
+  OBPAY_LIVE_SECRET_KEY: z.string().optional(),
+  OBPAY_LIVE_WEBHOOK_SECRET: z.string().optional(),
+  OBPAY_BASE_URL: z.url({ protocol: /^https$/ }).default('https://obpay.online/api/public/v1'),
+  // Sent with every request as its callback address; ObPay signs the body only.
+  OBPAY_WEBHOOK_URL: z.url({ protocol: /^https?$/ }).optional(),
   PAYGATE_S3_BUCKET: z.string().regex(/^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/).optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   MIGRATE_ON_START: z.stringbool().default(false),
@@ -100,7 +108,13 @@ export interface Config {
   fxS3Bucket: string | null;
   visitsS3Bucket: string | null;
   geoipProvider: 'none' | 'test-header';
-  paymentProvider: 'none' | 'simulator' | 'livepay';
+  // 'live': the real providers in paymentProviders (empty otherwise).
+  paymentProvider: 'none' | 'simulator' | 'live';
+  paymentProviders: ('livepay' | 'obpay')[];
+  obpaySecretKey: string | null;
+  obpayWebhookSecret: string | null;
+  obpayBaseUrl: string;
+  obpayWebhookUrl: string;
   livepayApiKey: string | null;
   livepayWebhookSecret: string | null;
   livepayAccountNumber: string | null;
@@ -158,6 +172,12 @@ function parseOrigins(raw: string): string[] {
   });
 }
 
+function providersOf(raw: string): Pick<Config, 'paymentProvider' | 'paymentProviders'> {
+  if (raw === 'none' || raw === 'simulator') return { paymentProvider: raw, paymentProviders: [] };
+  const list = [...new Set(raw.split(',') as ('livepay' | 'obpay')[])];
+  return { paymentProvider: 'live', paymentProviders: list };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = EnvSchema.safeParse(env);
   if (!parsed.success) {
@@ -193,7 +213,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     geoipProvider: e.GEOIP_PROVIDER,
     // The simulator activates members without money, so it is not the default on a production deployment (the launch
     // runs in test mode on AWS with manual payments).
-    paymentProvider: e.PAYMENT_PROVIDER ?? (e.APP_MODE === 'test' && e.NODE_ENV !== 'production' ? 'simulator' : 'none'),
+    ...providersOf(e.PAYMENT_PROVIDER ?? (e.APP_MODE === 'test' && e.NODE_ENV !== 'production' ? 'simulator' : 'none')),
+    obpaySecretKey: e.OBPAY_LIVE_SECRET_KEY || null,
+    obpayWebhookSecret: e.OBPAY_LIVE_WEBHOOK_SECRET || null,
+    obpayBaseUrl: e.OBPAY_BASE_URL,
+    obpayWebhookUrl: e.OBPAY_WEBHOOK_URL ?? `${origin}/api/webhooks/obpay`,
     livepayApiKey: e.LIVEPAY_LIVE_API_KEY || null,
     livepayWebhookSecret: e.LIVEPAY_LIVE_WEBHOOK_SECRET || null,
     livepayAccountNumber: e.LIVEPAY_ACCOUNT_NUMBER || null,
@@ -217,7 +241,19 @@ export function assertModeRules(config: Config, env: NodeJS.ProcessEnv): void {
   if (!config.cookieSecure && !isLocalOrigin(config.publicOrigin)) {
     throw new ConfigError('COOKIE_SECURE=false is only allowed for a localhost PUBLIC_ORIGIN.');
   }
-  if (config.paymentProvider === 'livepay') {
+  const uses = (p: 'livepay' | 'obpay') => config.paymentProviders.includes(p);
+  if (uses('obpay')) {
+    const missing = [
+      !config.obpayWebhookSecret && 'OBPAY_LIVE_WEBHOOK_SECRET',
+      // With the S3 handoff (AWS) only the paygate function holds the secret key.
+      !config.paygateS3Bucket && !config.obpaySecretKey && 'OBPAY_LIVE_SECRET_KEY',
+    ].filter(Boolean);
+    if (config.appMode !== 'live') {
+      throw new ConfigError('PAYMENT_PROVIDER with obpay moves real money and needs APP_MODE=live (ObPay has no sandbox). Use simulator in test mode.');
+    }
+    if (missing.length > 0) throw new ConfigError(`PAYMENT_PROVIDER=obpay needs ${missing.join(', ')}.`);
+  }
+  if (uses('livepay')) {
     const missing = [
       !config.livepayWebhookSecret && 'LIVEPAY_LIVE_WEBHOOK_SECRET',
       // With the S3 handoff (AWS) only the paygate function holds the API key and account number.

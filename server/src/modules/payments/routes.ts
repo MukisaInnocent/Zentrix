@@ -16,7 +16,7 @@ import { chargeBands, listMemberWithdrawals, memberCancelWithdrawal, quoteWithdr
 import { maybeOne, rows } from '../../db/sql.js';
 import { notifyPayment, notifyStaffOfPayment } from '../notifications/notify.js';
 import { autoConfirmDeposit, autoPayWithdrawal, autopilotEnabled, ensureTestChannel } from './autopilot.js';
-import { autoPayout, providerNetworks, sendCommand, startCollection } from './provider.js';
+import { activeProvider, autoPayout, methodOpen, providerNetworks, sendCommand, startCollection } from './provider.js';
 import type { ProviderCommand } from '../../providers/livepay.js';
 
 const HOUR = 3_600_000;
@@ -98,12 +98,13 @@ export function paymentsRouter(services: Services): Router {
     const feeCurrency = config?.feeCurrency ?? member.currency;
     await ensureTestChannel(services, member);
     if (feeCurrency !== member.currency) await ensureTestChannel(services, { countryCode: member.countryCode, currency: feeCurrency });
+    const active = await activeProvider(pool);
     const [channels, deposits, withdrawals, summary, networks] = await Promise.all([
       listChannels(pool, { country: member.countryCode }).then(list => list.filter(c => c.currency === member.currency || c.currency === feeCurrency)),
       flagActive(pool, 'deposits_paused', member.currency),
       flagActive(pool, 'withdrawals_paused', member.currency),
       getWalletSummary(pool, req.auth!.userId),
-      providerNetworks(pool, member.currency),
+      providerNetworks(pool, active, member.currency),
     ]);
     res.json({
       currency: member.currency,
@@ -116,12 +117,12 @@ export function paymentsRouter(services: Services): Router {
       // Test mode with TEST_AUTO_APPROVE: payments pass by themselves, and the page says so.
       autoApprove: services.config.appMode === 'test' && services.config.testAutoApprove,
       // Staging LivePay trial: LivePay prompts take real money although the site is in test mode.
-      livepayTrial: services.config.appMode === 'test' && services.config.livepayTrial && services.config.paymentProvider === 'livepay',
+      livepayTrial: services.config.appMode === 'test' && services.config.livepayTrial && services.config.paymentProviders.includes('livepay') && active === 'livepay',
       activation: { active: summary.membershipActive, activatedAt: summary.membershipActivatedAt, feeMinor: summary.membershipFeeMinor, feeCurrency },
-      // Networks to pick from for a LivePay prompt in the member's currency (empty for UGX).
+      // Networks to pick from for a prompt in the member's currency (LivePay outside Uganda; empty otherwise).
       providerNetworks: (networks ?? []).map(n => ({ code: n.code, label: n.label })),
-      // Provider methods (LivePay) show only while the provider is connected.
-      channels: channels.filter(c => (c.depositsEnabled || c.payoutsEnabled) && (!c.provider || services.payments)).map(publicChannel),
+      // Provider methods show only for the provider staff chose (LivePay or ObPay) while it is connected.
+      channels: channels.filter(c => (c.depositsEnabled || c.payoutsEnabled) && methodOpen(services, active, c)).map(publicChannel),
     });
   });
 

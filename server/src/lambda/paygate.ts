@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { maintenanceMode } from '../lib/maintenance.js';
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createLogger } from '../lib/logger.js';
-import { expiredOutcome, LivePayClient, PAYGATE_COMMANDS, PAYGATE_RESULTS, type ProviderCommand, type ProviderOutcome } from '../providers/livepay.js';
+import { expiredOutcome, LivePayClient, PAYGATE_COMMANDS, PAYGATE_RESULTS, type ProviderCommand, type ProviderExecutor, type ProviderOutcome } from '../providers/livepay.js';
+import { ObPayClient } from '../providers/obpay.js';
 import { decideWatch, PAYGATE_WATCH, WATCH_READS_PER_RUN, type WatchMarker } from '../providers/paywatch.js';
-import { PAYGATE_BALANCE_KEY, readLivePayBalances } from '../providers/provider-balance.js';
+import { PAYGATE_BALANCE_KEY, readProviderBalances } from '../providers/provider-balance.js';
 
-// AWS Lambda entry that talks to LivePay. Runs outside the VPC (it needs the internet, not the database), like the
+// AWS Lambda entry that talks to the mobile-money providers (LivePay, and ObPay since 2026-12-08: each command and
+// watch marker names its provider). Runs outside the VPC (it needs the internet, not the database), like the
 // mailer. The API writes each command to the bucket under paygate/commands/ (S3HandoffGateway); S3 notifies the SQS
 // queue, which triggers this function. It calls LivePay, writes the outcomes under paygate/results/ (which starts the
 // `payresults` handler in the jobs function, inside the VPC) and deletes the command. A failed command is retried,
@@ -25,9 +27,23 @@ const logger = createLogger({ level: process.env.LOG_LEVEL ?? 'info', mode: proc
 const s3 = new S3Client({});
 const apiKey = process.env.LIVEPAY_LIVE_API_KEY ?? '';
 const accountNumber = process.env.LIVEPAY_ACCOUNT_NUMBER ?? '';
-const client = apiKey && accountNumber
+const livepay = apiKey && accountNumber
   ? new LivePayClient({ apiKey, accountNumber, ...(process.env.LIVEPAY_BASE_URL ? { baseUrl: process.env.LIVEPAY_BASE_URL } : {}) })
   : null;
+const obpayKey = process.env.OBPAY_LIVE_SECRET_KEY ?? '';
+const obpay = obpayKey
+  ? new ObPayClient({
+    secretKey: obpayKey,
+    ...(process.env.OBPAY_BASE_URL ? { baseUrl: process.env.OBPAY_BASE_URL } : {}),
+    ...(process.env.OBPAY_WEBHOOK_URL ? { callbackUrl: process.env.OBPAY_WEBHOOK_URL } : {}),
+  })
+  : null;
+// The client for a command's provider; null when its keys are not set here.
+function clientFor(provider: string): ProviderExecutor | null {
+  if (provider === 'livepay') return livepay;
+  if (provider === 'obpay') return obpay;
+  return null;
+}
 
 async function putResult(bucket: string, reference: string, op: string, outcomes: ProviderOutcome[]): Promise<void> {
   await s3.send(new PutObjectCommand({
@@ -38,7 +54,7 @@ async function putResult(bucket: string, reference: string, op: string, outcomes
 
 async function watch(): Promise<{ checked: number; forwarded: number }> {
   const bucket = process.env.PAYGATE_S3_BUCKET ?? '';
-  if (!client || !bucket) throw new Error('PAYGATE_S3_BUCKET, LIVEPAY_LIVE_API_KEY or LIVEPAY_ACCOUNT_NUMBER is not set.');
+  if (!bucket || (!livepay && !obpay)) throw new Error('PAYGATE_S3_BUCKET, or the keys of LivePay or ObPay, are not set.');
   const now = new Date();
   const listed = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: PAYGATE_WATCH, MaxKeys: 1000 }));
   const markers: { key: string; marker: WatchMarker }[] = [];
@@ -53,6 +69,8 @@ async function watch(): Promise<{ checked: number; forwarded: number }> {
   let forwarded = 0;
   for (const { key, marker } of markers.slice(0, WATCH_READS_PER_RUN)) {
     try {
+      const client = clientFor(marker.provider);
+      if (!client) throw new Error(`no keys for ${marker.provider}; the marker waits`);
       const outcomes = await client.execute({ op: 'status', provider: marker.provider, reference: marker.reference, currency: marker.currency });
       checked++;
       const decision = decideWatch(marker, outcomes[0], new Date());
@@ -70,16 +88,16 @@ async function watch(): Promise<{ checked: number; forwarded: number }> {
   return { checked, forwarded };
 }
 
-// Every 15 minutes, LivePay's balance for the staff Overall balance page (owner, 2026-11-10), kept in S3 so the
+// Every 15 minutes, the providers' balances for the staff Overall balance page (owner, 2026-11-10), kept in S3 so the
 // page never needs the internet or wakes the database. A failed read keeps the last saved balance.
 async function saveBalance(bucket: string, now: Date): Promise<void> {
-  if (!client || now.getUTCMinutes() % 15 !== 0) return;
+  if ((!livepay && !obpay) || now.getUTCMinutes() % 15 !== 0) return;
   try {
-    const snapshot = await readLivePayBalances(client, now);
+    const snapshot = await readProviderBalances({ ...(livepay ? { livepay } : {}), ...(obpay ? { obpay } : {}) }, now);
     if (snapshot.balances.length === 0) return;
     await s3.send(new PutObjectCommand({ Bucket: bucket, Key: PAYGATE_BALANCE_KEY, Body: JSON.stringify(snapshot), ContentType: 'application/json' }));
   } catch (err) {
-    logger.error({ err: err instanceof Error ? err.message : String(err) }, 'LivePay balance not read; the last saved balance stays');
+    logger.error({ err: err instanceof Error ? err.message : String(err) }, 'provider balances not read; the last saved balance stays');
   }
 }
 
@@ -101,9 +119,10 @@ export async function handler(event: SqsEvent | WatchEvent): Promise<{ batchItem
         const bucket = r.s3.bucket.name;
         const key = decodeURIComponent(r.s3.object.key.replace(/\+/g, ' '));
         if (!key.startsWith(PAYGATE_COMMANDS)) continue;
-        if (!client) throw new Error('LIVEPAY_LIVE_API_KEY or LIVEPAY_ACCOUNT_NUMBER is not set; the command waits.');
         const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
         const command = JSON.parse(await object.Body!.transformToString()) as ProviderCommand;
+        const client = clientFor(command.provider);
+        if (!client) throw new Error(`no keys for ${command.provider} here; the command waits`);
         // A stale collection or payout (late retry, or a dead-letter redrive) is never sent.
         const expired = expiredOutcome(command, new Date());
         const outcomes = expired ? [expired] : await client.execute(command);

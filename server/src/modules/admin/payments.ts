@@ -77,8 +77,9 @@ const ChannelBody = z.strictObject({
   instructions: z.string().trim().max(600).optional(),
   depositsEnabled: z.boolean().default(true),
   payoutsEnabled: z.boolean().default(true),
-  // 'livepay': members pay with a prompt on their phone and staff send payouts through LivePay. Fixed once created.
-  provider: z.enum(['livepay']).optional(),
+  // 'livepay' or 'obpay': members pay with a prompt on their phone and payouts go through that provider. Fixed once
+  // created. Which provider members use is the setting payments.active_provider (owner, 2026-12-08).
+  provider: z.enum(['livepay', 'obpay']).optional(),
   // The country's currency (default), or USD for a country whose activation fee is in USD. Fixed once created.
   currency: z.string().trim().toUpperCase().length(3).optional(),
 });
@@ -294,10 +295,10 @@ export function paymentsAdminRouter(services: Services): Router {
     const country = (await one<{ country_code: string }>(pool, 'SELECT country_code FROM users WHERE id = $1', [w.user_id])).country_code;
     const [request, payoutChannel] = await Promise.all([
       maybeOne<ProviderRequestRow>(pool, `${PROVIDER_REQUEST_SELECT} WHERE withdrawal_id = $1 ORDER BY id DESC LIMIT 1`, [w.id]),
-      services.payments ? providerChannel(pool, country, w.currency_code, 'payouts') : Promise.resolve(null),
+      providerChannel(pool, services, country, w.currency_code, 'payouts'),
     ]);
     res.json({
-      provider: { request: request ? providerRequestView(request) : null, payoutChannel: payoutChannel ? { code: payoutChannel.code, name: payoutChannel.name } : null },
+      provider: { request: request ? providerRequestView(request) : null, payoutChannel: payoutChannel ? { code: payoutChannel.code, name: payoutChannel.name, provider: payoutChannel.provider } : null },
       withdrawal: { ...withdrawalView(w), approvedBy: w.approver, processingBy: w.processor, paidBy: w.payer, closedBy: w.closer },
       member: { ...member, balances: summary, lifetime: { depositedMinor: recent.deposits, withdrawnMinor: recent.withdrawals } },
       events, issues: issues.map(issueView),
@@ -352,7 +353,7 @@ export function paymentsAdminRouter(services: Services): Router {
     res.status(result.status).json(result.body);
   });
 
-  // Send an approved withdrawal through the provider (LivePay). The money call happens after the transaction commits;
+  // Send an approved withdrawal through the chosen provider (LivePay or ObPay). The money call happens after the transaction commits;
   // a repeated request (same Idempotency-Key) sends nothing again.
   router.post('/withdrawals/:id/send-provider', requireStaff('finance'), async (req, res) => {
     const id = uuid(req.params.id);
@@ -376,7 +377,7 @@ export function paymentsAdminRouter(services: Services): Router {
     res.status(result.status).json(now ? { withdrawal: withdrawalView(now) } : result.body);
   });
 
-  // Provider requests: the queue staff watch, and a manual status read (within LivePay's rate limit).
+  // Provider requests: the queue staff watch, and a manual status read (within the provider's rate limit).
   router.get('/provider-requests', requireStaff(...VIEW), async (req, res) => {
     const q = parse(ListQuery, req.query);
     const list = await rows<ProviderRequestRow & { username: string }>(
@@ -397,7 +398,7 @@ export function paymentsAdminRouter(services: Services): Router {
     const reference = ProviderReference.safeParse(req.params.reference);
     if (!reference.success) throw notFound();
     if (!await checkRequest(services, reference.data)) {
-      throw conflict('payments.check_unavailable', 'This request is closed, or LivePay\'s limit of status checks is used up for now. Try again in a few minutes.');
+      throw conflict('payments.check_unavailable', "This request is closed, its provider is not connected, or the provider's limit of status checks is used up for now. Try again in a few minutes.");
     }
     const r = await maybeOne<ProviderRequestRow>(pool, `${PROVIDER_REQUEST_SELECT} WHERE reference = $1`, [reference.data]);
     res.json({ request: r ? providerRequestView(r) : null });

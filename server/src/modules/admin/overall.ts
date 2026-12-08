@@ -26,12 +26,17 @@ export interface ChannelHolding {
   name: string;
   provider: string | null;
   ledgerMinor: string;
-  // What is really there: LivePay's balance, the latest statement staff recorded, or (unverified) the ledger.
+  // What is really there: the provider's balance (LivePay or ObPay), the latest statement staff recorded, or
+  // (unverified) the ledger.
   actualMinor: string;
-  actualSource: 'livepay' | 'statement' | 'ledger';
+  actualSource: 'livepay' | 'obpay' | 'statement' | 'ledger';
   actualAt: Date | string | null;
   differenceMinor: string;
 }
+
+// A provider's real balance against what the ledger says all its methods in that currency hold (one account each).
+export interface ProviderHolding { ledgerMinor: string; balanceMinor: string | null; differenceMinor: string | null }
+const PROVIDERS = ['livepay', 'obpay'] as const;
 
 export interface CurrencyOverall {
   currency: string;
@@ -39,12 +44,15 @@ export interface CurrencyOverall {
   figures: Record<Figure, string>;
   // The same figures in UGX at the latest rate; null when the currency has no rate yet (left out of the total).
   ugx: Record<Figure, string> | null;
-  livepay: { ledgerMinor: string; balanceMinor: string | null; differenceMinor: string | null } | null;
+  livepay: ProviderHolding | null;
+  // ObPay (owner, 2026-12-08), the same way.
+  obpay: ProviderHolding | null;
   channels: ChannelHolding[];
 }
 
 export interface OverallReport {
   generatedAt: string;
+  // When the providers' balances were read, and whether there was any (the names stay from LivePay's time).
   livepayReadAt: string | null;
   livepayAvailable: boolean;
   currencies: CurrencyOverall[];
@@ -64,7 +72,7 @@ async function toUgx(db: Db, amount: bigint, currency: string): Promise<bigint |
   return amount < 0n ? -c.amountMinor : c.amountMinor;
 }
 
-export async function buildOverall(db: Db, livepay: ProviderBalanceSnapshot | null, now: Date): Promise<OverallReport> {
+export async function buildOverall(db: Db, snapshot: ProviderBalanceSnapshot | null, now: Date): Promise<OverallReport> {
   const cash = await rows<{ currency_code: string; kind: string; side: string; total: string }>(
     db,
     `SELECT e.currency_code, t.kind, e.side, sum(e.amount_minor)::text AS total
@@ -120,16 +128,21 @@ export async function buildOverall(db: Db, livepay: ProviderBalanceSnapshot | nu
     f.referralRewards = BigInt(o?.referral_rewards ?? '0');
     f.owedToMembers = BigInt(owed.find(x => x.currency_code === currency)?.total ?? '0');
 
-    // LivePay's balance stands for every LivePay method in this currency together (one LivePay account).
-    const snapshotText = livepay?.balances.find(b => b.currency === currency)?.balance;
-    const livepayBalance = snapshotText === undefined ? null : providerAmountToMinor(snapshotText, exponent);
+    // A provider's balance stands for every method of that provider in this currency together (one account each).
+    // Snapshots from before ObPay carry no provider name: those are LivePay's.
     const own = channels.filter(c => c.currency_code === currency);
-    const livepayLedger = own.filter(c => c.provider === 'livepay').reduce((s, c) => s + BigInt(c.ledger ?? '0'), 0n);
+    const held = Object.fromEntries(PROVIDERS.map(p => {
+      const text = snapshot?.balances.find(b => (b.provider ?? 'livepay') === p && b.currency === currency)?.balance;
+      return [p, {
+        balance: text === undefined ? null : providerAmountToMinor(text, exponent),
+        ledger: own.filter(c => c.provider === p).reduce((s, c) => s + BigInt(c.ledger ?? '0'), 0n),
+      }];
+    })) as Record<(typeof PROVIDERS)[number], { balance: bigint | null; ledger: bigint }>;
     const holdings: ChannelHolding[] = own.map(c => {
       const ledger = BigInt(c.ledger ?? '0');
-      const isLivePay = c.provider === 'livepay';
-      if (isLivePay && livepayBalance !== null) {
-        return { code: c.code, name: c.name, provider: c.provider, ledgerMinor: ledger.toString(), actualMinor: ledger.toString(), actualSource: 'livepay', actualAt: livepay!.readAt, differenceMinor: '0' };
+      const p = PROVIDERS.find(x => x === c.provider);
+      if (p && held[p].balance !== null) {
+        return { code: c.code, name: c.name, provider: c.provider, ledgerMinor: ledger.toString(), actualMinor: ledger.toString(), actualSource: p, actualAt: snapshot!.readAt, differenceMinor: '0' };
       }
       const actual = c.statement !== null ? BigInt(c.statement) : ledger;
       return {
@@ -137,9 +150,9 @@ export async function buildOverall(db: Db, livepay: ProviderBalanceSnapshot | nu
         actualSource: c.statement !== null ? 'statement' : 'ledger', actualAt: c.statement_at, differenceMinor: (actual - ledger).toString(),
       };
     });
-    const nonLivePayActual = holdings.filter(h => h.actualSource !== 'livepay').reduce((s, h) => s + BigInt(h.actualMinor), 0n);
+    const otherActual = holdings.filter(h => !(PROVIDERS as readonly string[]).includes(h.actualSource)).reduce((s, h) => s + BigInt(h.actualMinor), 0n);
     f.ledgerHeld = own.reduce((s, c) => s + BigInt(c.ledger ?? '0'), 0n);
-    f.actualHeld = nonLivePayActual + (livepayBalance ?? 0n);
+    f.actualHeld = otherActual + PROVIDERS.reduce((s, p) => s + (held[p].balance ?? 0n), 0n);
     f.position = f.actualHeld - f.owedToMembers;
     // Cash moves add up to what the ledger says is held; anything else (a channel opened with a balance) shows as other.
     if (net !== f.ledgerHeld) f.other += f.ledgerHeld - net;
@@ -153,16 +166,20 @@ export async function buildOverall(db: Db, livepay: ProviderBalanceSnapshot | nu
     if (ugx) for (const k of FIGURES) totalUgx[k] += ugx[k];
     else if (FIGURES.some(k => f[k] !== 0n)) notInTotal.push(currency);
 
+    const holdingOf = (p: (typeof PROVIDERS)[number]): ProviderHolding | null => {
+      if (!own.some(c => c.provider === p)) return null;
+      const { balance, ledger } = held[p];
+      return { ledgerMinor: ledger.toString(), balanceMinor: balance?.toString() ?? null, differenceMinor: balance === null ? null : (balance - ledger).toString() };
+    };
     out.push({
       currency, exponent, figures: asText(f), ugx: ugx ? asText(ugx) : null,
-      livepay: own.some(c => c.provider === 'livepay')
-        ? { ledgerMinor: livepayLedger.toString(), balanceMinor: livepayBalance?.toString() ?? null, differenceMinor: livepayBalance === null ? null : (livepayBalance - livepayLedger).toString() }
-        : null,
+      livepay: holdingOf('livepay'),
+      obpay: holdingOf('obpay'),
       channels: holdings,
     });
   }
   return {
-    generatedAt: now.toISOString(), livepayReadAt: livepay?.readAt ?? null, livepayAvailable: livepay !== null,
+    generatedAt: now.toISOString(), livepayReadAt: snapshot?.readAt ?? null, livepayAvailable: snapshot !== null,
     currencies: out, totalUgx: asText(totalUgx), notInTotal,
   };
 }
@@ -170,13 +187,13 @@ export async function buildOverall(db: Db, livepay: ProviderBalanceSnapshot | nu
 export function overallAdminRouter(services: Services): Router {
   const router = Router();
   router.get('/', requireStaff('admin', 'finance'), async (_req, res) => {
-    const livepay = services.providerBalance
+    const snapshot = services.providerBalance
       ? await services.providerBalance.latest().catch((err: unknown) => {
-        services.logger.warn({ err: err instanceof Error ? err.message : String(err) }, 'LivePay balance could not be read');
+        services.logger.warn({ err: err instanceof Error ? err.message : String(err) }, 'provider balances could not be read');
         return null;
       })
       : null;
-    res.json(await buildOverall(services.pool, livepay, services.now()));
+    res.json(await buildOverall(services.pool, snapshot, services.now()));
   });
   return router;
 }

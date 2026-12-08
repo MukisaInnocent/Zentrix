@@ -17,7 +17,7 @@
   <div class="zx-page-head">
     <div>
       <h1>Overall balance</h1>
-      <p>Everything the platform has received, spent and paid out, in every currency and in total in UGX at the latest exchange rates, against the money really held. LivePay's own balance is read every 15 minutes. Money the owner sent in counts as business money. A negative position is a deficit.</p>
+      <p>Everything the platform has received, spent and paid out, in every currency and in total in UGX at the latest exchange rates, against the money really held. The providers' own balances (LivePay, ObPay) are read every 15 minutes. Money the owner sent in counts as business money. A negative position is a deficit.</p>
     </div>
     <div class="zx-page-head__actions">
       <button type="button" id="refresh" class="zx-btn zx-btn--secondary zx-btn--sm">Refresh</button>
@@ -40,14 +40,14 @@
     <p class="zx-hint">In each currency's own money.</p>
     <div class="zx-table-wrap">
       <table class="zx-table">
-        <thead><tr><th scope="col">Currency</th><th scope="col">Received</th><th scope="col">Owner sent in</th><th scope="col">Withdrawn</th><th scope="col">LivePay charges</th><th scope="col">Owner took out</th><th scope="col">Referral rewards</th><th scope="col">Should hold</th><th scope="col">Really held</th><th scope="col">Owed to members</th><th scope="col">Position</th></tr></thead>
+        <thead><tr><th scope="col">Currency</th><th scope="col">Received</th><th scope="col">Owner sent in</th><th scope="col">Withdrawn</th><th scope="col">Provider charges</th><th scope="col">Owner took out</th><th scope="col">Referral rewards</th><th scope="col">Should hold</th><th scope="col">Really held</th><th scope="col">Owed to members</th><th scope="col">Position</th></tr></thead>
         <tbody id="currencies"><tr><td colspan="11" class="zx-td-empty">Loading...</td></tr></tbody>
       </table>
     </div>
   </div>
   <div class="zx-card zx-stack-3">
     <h2>Payment methods</h2>
-    <p class="zx-hint">What each method should hold by the books, against what it really holds: LivePay's balance, the last statement staff recorded on Balance check, or (not checked) the books.</p>
+    <p class="zx-hint">What each method should hold by the books, against what it really holds: the provider's balance (LivePay or ObPay), the last statement staff recorded on Balance check, or (not checked) the books.</p>
     <div class="zx-table-wrap">
       <table class="zx-table">
         <thead><tr><th scope="col">Method</th><th scope="col">Should hold</th><th scope="col">Really held</th><th scope="col">From</th><th scope="col">Difference</th></tr></thead>

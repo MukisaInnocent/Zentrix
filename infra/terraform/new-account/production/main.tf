@@ -146,6 +146,11 @@ module "pexa" {
   livepay_nat      = true
   livepay_nat_type = "instance"
 
+  # Owner, 2026-12-08: LivePay is off; ObPay is connected beside it and staff switch in Settings (Mobile money
+  # provider). Put OBPAY_LIVE_SECRET_KEY and OBPAY_LIVE_WEBHOOK_SECRET in the app secret first
+  # (infra/scripts/set-obpay-secret.ps1); the plan refuses without them. ObPay needs no IP whitelist.
+  obpay_enabled = true
+
   # About 400 new members a day (owner, 2026-11-30).
   api_throttle_rate  = 500
   api_throttle_burst = 1000
