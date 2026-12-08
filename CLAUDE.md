@@ -76,6 +76,8 @@ Loaded at the start of every session. Requirements come from the owner's Pexerea
 
 - 2026-12-01 (owner; branch `feat/ses-bounce-reporting`, no migration; deployed 2026-12-01 from `artifacts/pexa-lambda-d218313.zip`, the 10 AWS items applied with -target, SES test addresses checked: 10 events published, none failed): SES delivery reporting. The SES configuration set publishes sent, delivered, delayed, bounced, complaint and refused events to SNS, then the `mail-events` queue, then the jobs function (`modules/email/ses-events.ts`, `infra/terraform/modules/pexa/ses-events.tf`, its own dead-letter alarm). `modules/email/delivery.ts` records them for SES and Resend alike; only permanent bounces and spam reports block an address. Unblocking an address in the staff console also takes it off SES's own block list through the mailer (`Mailer.unblock`). SES production access is still DENIED (checked 2026-12-01), so `mail_provider` stays `resend`. Announcements also carry one-click unsubscribe (RFC 8058 headers and a link; signed token, no sign-in; `modules/email/unsubscribe.ts`, page `/unsubscribe`); opening the link changes nothing, the button or the mail program's POST does.
 
+- 2026-12-08 (owner): LivePay is off; the owner wants to move to ObPay (obpay.online). Plan only, nothing built (branch `feat/obpay`): docs/OBPAY.md (research, what staff do today without a provider, how ObPay plugs in as a second provider, questions for ObPay, proposed D30). ObPay shows no licence or legal entity on its site; no real money goes there until that is checked.
+
 ## How to operate
 
 1. Plan before code. Update `docs/PLAN.md` and this file whenever a decision changes.
