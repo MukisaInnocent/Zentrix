@@ -47,7 +47,7 @@ async function addMethod() {
         options: [
           { value: '', label: 'Manual: members send money and enter the transaction ID' },
           { value: 'livepay', label: 'LivePay: a payment prompt on the member’s phone (Uganda and Ghana)' },
-          { value: 'obpay', label: 'ObPay: a payment prompt on the member’s phone (Uganda; Ghana prompts only)' },
+          { value: 'obpay', label: 'ObPay: a payment prompt on the member’s phone (Uganda, Kenya, Tanzania, Rwanda, Zambia, DR Congo, Cameroon, Senegal, Ghana; payouts Uganda only)' },
         ],
         hint: 'Cannot be changed later. With LivePay, enter the LivePay account number below; with ObPay, your ObPay merchant ID. Members see only the provider chosen in Settings (Mobile money provider), and payouts go through it.',
       },

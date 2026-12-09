@@ -8,7 +8,7 @@ import { AppError, badRequest, conflict, serviceUnavailable } from '../../lib/er
 import { toDecimalString } from '../../lib/money.js';
 import { providerLabel, type MethodProvider } from '../../providers/gateways.js';
 import { providerAmountToMinor, scalar, verifyLivePaySignature, type PaymentGateway, type ProviderCommand, type ProviderOutcome } from '../../providers/livepay.js';
-import { OBPAY_COLLECT_CURRENCIES, OBPAY_PAYOUT_CURRENCIES, verifyObPaySignature } from '../../providers/obpay.js';
+import { OBPAY_COLLECT, OBPAY_PAYOUT_CURRENCIES, safePayUrl, verifyObPaySignature } from '../../providers/obpay.js';
 import { MISSING_FAIL_MINUTES, REVIEW_AFTER_HOURS } from '../../providers/paywatch.js';
 import type { Services } from '../../services.js';
 import type { Role } from '../auth/context.js';
@@ -58,7 +58,7 @@ export async function activeProvider(db: Db): Promise<MethodProvider> {
 // Networks a provider needs for a currency (none for UGX); null when the provider cannot take that currency.
 // LivePay: the staff setting livepay.networks. ObPay finds the network from the number in Uganda and Ghana.
 export async function providerNetworks(db: Db, provider: string | null, currency: string): Promise<{ code: string; label: string; prefixes: string[] }[] | null> {
-  if (provider === 'obpay') return (OBPAY_COLLECT_CURRENCIES as readonly string[]).includes(currency) ? [] : null;
+  if (provider === 'obpay') return OBPAY_COLLECT[currency]?.networks.map(n => ({ ...n, prefixes: [] })) ?? null;
   if (currency === 'UGX') return [];
   return (await getSetting(db, 'livepay.networks'))[currency] ?? null;
 }
@@ -138,7 +138,8 @@ export async function startCollection(
   }
   let network: string | null = null;
   if (networks.length > 0) {
-    network = networks.find(n => n.code === input.network)?.code ?? null;
+    // The form sends the code in capitals (LivePay's codes); ObPay's are lower case: the provider's own spelling is sent.
+    network = networks.find(n => n.code.toUpperCase() === input.network?.toUpperCase())?.code ?? null;
     if (!network) throw badRequest('validation_failed', 'Choose your mobile money network.', { network: ['Choose your mobile money network.'] });
   }
   // Owner, 2026-11-02: a member may pay from any number in their own country (a friend's phone, for example). Payouts
@@ -173,10 +174,19 @@ export async function startCollection(
   if (await callsSince(db, g.provider, ['collect', 'status'], '15 minutes') >= budget.readsPer15Min - budget.reserveForStatus) {
     throw serviceUnavailable('payments.provider_busy', 'Mobile money payments are busy right now. Please try again in a few minutes, or use another payment method.');
   }
+  // ObPay serves each currency for one country's numbers (XOF: Senegal, XAF: Cameroon).
+  const market = channel.provider === 'obpay' ? OBPAY_COLLECT[channel.currency] : undefined;
+  if (market && !phone.startsWith(`+${market.dial}`)) {
+    throw badRequest('payments.channel_unavailable', 'Mobile money prompts are not available for your country yet. Please use another payment method.');
+  }
   const deposit = await submitDeposit(db, userId, {
     purpose: input.purpose ?? 'activation', method: 'api', channelCode: input.channelCode, senderPhone: phone,
     ...(input.amountMinor === undefined ? {} : { amountMinor: input.amountMinor }),
   });
+  // ObPay takes whole amounts only (no cents); refused here, before anything is sent.
+  if (market && BigInt(deposit.claimedAmountMinor) % 10n ** BigInt(await exponentOf(db, deposit.currency)) !== 0n) {
+    throw badRequest('validation_failed', 'Enter a whole amount, without cents.', { amount: ['Enter a whole amount, without cents.'] });
+  }
   const d = await one<{ id: string; channel_id: string }>(db, 'SELECT id, channel_id FROM deposits WHERE public_id = $1', [deposit.id]);
   const request: RequestRow = await one<RequestRow>(
     db,
@@ -343,8 +353,9 @@ export async function applyOutcome(services: Services, outcome: ProviderOutcome)
         }
         await db.query(
           `UPDATE provider_requests SET status = CASE WHEN status IN ('queued', 'sent') THEN 'pending' ELSE status END,
-             provider_ref = coalesce($2, provider_ref), network = coalesce($3, network), message = $4 WHERE id = $1`,
-          [r.id, outcome.providerRef ?? null, outcome.network ?? null, outcome.message?.slice(0, 500) ?? null],
+             provider_ref = coalesce($2, provider_ref), network = coalesce($3, network), message = $4, pay_url = coalesce($5, pay_url) WHERE id = $1`,
+          [r.id, outcome.providerRef ?? null, outcome.network ?? null, outcome.message?.slice(0, 500) ?? null,
+            r.kind === 'collect' ? safePayUrl(outcome.payUrl) ?? null : null],
         );
       } else if (outcome.accepted === 'no' && r.kind === 'collect') {
         out.push(...await fail(db, services, r, outcome, `${label} refused the request: ${outcome.message ?? `HTTP ${outcome.httpStatus ?? '?'}`}`));

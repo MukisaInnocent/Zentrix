@@ -82,6 +82,8 @@ export interface ProviderOutcome {
   notSent?: boolean;
   // Payout accepted, but the provider says the member receives less than the amount (ObPay set to "Recipient pays").
   shortPayout?: boolean;
+  // Collect accepted without a prompt: the provider's payment page (https), which the member opens to pay (ObPay).
+  payUrl?: string;
 }
 
 export interface ProviderExecutor {

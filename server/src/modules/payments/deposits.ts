@@ -49,6 +49,8 @@ export interface DepositView {
   reviewNote: string | null;
   reviewedAt: Date | null;
   createdAt: Date;
+  // Member's list only: the provider's payment page while a prompt payment waits (ObPay, where it sends no prompt).
+  payUrl?: string | null;
 }
 
 export const DEPOSIT_SELECT = `
@@ -125,7 +127,17 @@ export async function submitDeposit(db: PoolClient, userId: number, claim: Depos
 }
 
 export async function listMemberDeposits(db: Db, userId: number, limit = 50): Promise<DepositView[]> {
-  return (await rows<DepositRow>(db, `${DEPOSIT_SELECT} WHERE d.user_id = $1 ORDER BY d.id DESC LIMIT $2`, [userId, limit])).map(depositView);
+  const list = (await rows<DepositRow>(db, `${DEPOSIT_SELECT} WHERE d.user_id = $1 ORDER BY d.id DESC LIMIT $2`, [userId, limit])).map(depositView);
+  const waiting = list.filter(d => d.method === 'api' && d.status === 'pending').map(d => d.id);
+  if (waiting.length === 0) return list;
+  const links = await rows<{ public_id: string; pay_url: string }>(
+    db,
+    `SELECT d.public_id, r.pay_url FROM provider_requests r JOIN deposits d ON d.id = r.deposit_id
+     WHERE d.public_id = ANY($1::uuid[]) AND r.pay_url IS NOT NULL AND r.status IN ('queued', 'sent', 'pending')`,
+    [waiting],
+  );
+  const byId = new Map(links.map(l => [l.public_id, l.pay_url]));
+  return list.map(d => (byId.has(d.id) ? { ...d, payUrl: byId.get(d.id)! } : d));
 }
 
 async function lockDeposit(db: PoolClient, publicId: string): Promise<DepositRow> {

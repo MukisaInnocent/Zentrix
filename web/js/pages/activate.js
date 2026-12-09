@@ -135,6 +135,14 @@ async function refresh() {
   $('#waiting-text').textContent = waitingOnPrompt
     ? `We sent a prompt for ${formatMoney(pendingDeposit.claimedAmountMinor, pendingDeposit.currency)} to ${pendingDeposit.senderPhone}. Approve it with your PIN. This page updates by itself.`
     : 'Your account opens as soon as our team finds it on the statement. This page updates by itself.';
+  // ObPay sent a payment page instead of a prompt: the member opens it to pay.
+  const payUrl = waitingOnPrompt ? pendingDeposit.payUrl : null;
+  $('#waiting-pay').hidden = !payUrl;
+  if (payUrl) {
+    $('#waiting-pay').href = payUrl;
+    $('#waiting-title').textContent = 'Finish the payment on the payment page';
+    $('#waiting-text').textContent = `Open the payment page to pay ${formatMoney(pendingDeposit.claimedAmountMinor, pendingDeposit.currency)}. Your account opens once the payment is confirmed. This page updates by itself.`;
+  }
   // The latest payment failed (a declined prompt, or a claim staff could not find): say why.
   const latest = list.deposits[0];
   $('#last-failed').hidden = !(latest && latest.status === 'rejected' && !pending);

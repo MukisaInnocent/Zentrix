@@ -25,10 +25,38 @@ const text = (value: unknown, max = 200): string | undefined => scalar(value).sl
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
-// Currencies ObPay may collect in for us: Uganda, and Ghana (no network needed there). Payouts: Uganda only, because
-// ObPay needs the registered name and checks it for Uganda numbers only.
-export const OBPAY_COLLECT_CURRENCIES = ['UGX', 'GHS'] as const;
+// Where ObPay collects for us (owner, 2026-12-08: every country ObPay serves that the site serves too), from ObPay's
+// docs (Countries, crypto & rates): the currency, the country's dial code (XOF is Senegal's numbers, XAF Cameroon's)
+// and the networks a member picks from. Only Kenya needs one (M-Pesa or Airtel); elsewhere ObPay finds the network from
+// the number. Amounts are whole numbers. Left out: Nigeria (hosted checkout, not a prompt), Sierra Leone (ObPay's API
+// uses the old leone code SLL, the site the new leone SLE: the amounts would not agree), Burundi (its fee is in USD).
+// Payouts: Uganda only, because ObPay needs the recipient's registered name and checks it for Uganda numbers only.
+export interface ObPayMarket { dial: string; networks: { code: string; label: string }[] }
+export const OBPAY_COLLECT: Readonly<Record<string, ObPayMarket>> = {
+  UGX: { dial: '256', networks: [] },
+  KES: { dial: '254', networks: [{ code: 'mpesa', label: 'M-Pesa (Safaricom)' }, { code: 'airtel_money', label: 'Airtel Money' }] },
+  TZS: { dial: '255', networks: [] },
+  RWF: { dial: '250', networks: [] },
+  ZMW: { dial: '260', networks: [] },
+  CDF: { dial: '243', networks: [] },
+  XAF: { dial: '237', networks: [] },
+  XOF: { dial: '221', networks: [] },
+  GHS: { dial: '233', networks: [] },
+};
+export const OBPAY_COLLECT_CURRENCIES = Object.keys(OBPAY_COLLECT);
 export const OBPAY_PAYOUT_CURRENCIES = ['UGX'] as const;
+
+// A payment page ObPay returns instead of a prompt: only an https address is passed on to the member.
+export function safePayUrl(value: unknown): string | undefined {
+  const raw = scalar(value);
+  if (!raw || raw.length > 500) return undefined;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export class ObPayClient implements ProviderExecutor {
   private readonly baseUrl: string;
@@ -80,9 +108,17 @@ export class ObPayClient implements ProviderExecutor {
       customer_name: command.customerName ?? 'Pexerearn member',
       customer_email: '',
       description: command.description ?? command.reference,
+      ...(command.network ? { network: command.network } : {}),
       ...(this.opts.callbackUrl ? { callback_url: this.opts.callbackUrl } : {}),
     });
-    return this.submitted(base, status, json, 'collect');
+    const outcome = this.submitted(base, status, json, 'collect');
+    // No prompt sent: ObPay gives a payment page for the member to open instead (its docs: Ghana, West Africa).
+    const data = record(json.data);
+    if (outcome.accepted === 'yes' && data.prompt_sent === false) {
+      const payUrl = safePayUrl(data.checkout_url);
+      if (payUrl) outcome.payUrl = payUrl;
+    }
+    return outcome;
   }
 
   private async payout(command: ProviderCommand, base: ProviderOutcome): Promise<ProviderOutcome> {

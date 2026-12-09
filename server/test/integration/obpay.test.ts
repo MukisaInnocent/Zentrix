@@ -25,11 +25,12 @@ const key = () => ({ 'idempotency-key': randomUUID() });
 class HandGateway implements PaymentGateway {
   sent: ProviderCommand[] = [];
   status: Partial<ProviderOutcome> = { status: 'pending', rawStatus: 'pending' };
+  accept: Partial<ProviderOutcome> = {};
   constructor(readonly provider: ProviderName) {}
   dispatch(command: ProviderCommand): Promise<ProviderOutcome[]> {
     this.sent.push(command);
     const base = { op: command.op, provider: this.provider, reference: command.reference, at: new Date().toISOString() };
-    return Promise.resolve([command.op === 'status' ? { ...base, ...this.status } : { ...base, accepted: 'yes' }]);
+    return Promise.resolve([command.op === 'status' ? { ...base, ...this.status } : { ...base, accepted: 'yes', ...this.accept }]);
   }
 }
 
@@ -44,7 +45,8 @@ beforeAll(async () => {
   await app.owner.query(
     `INSERT INTO payment_channels (code, name, country_code, currency_code, account_name, account_number, provider) VALUES
        ('livepay_ug', 'Mobile money (LivePay)', 'UG', 'UGX', 'PEXERECORP', 'LP0000000001', 'livepay'),
-       ('obpay_ug', 'Mobile money (ObPay)', 'UG', 'UGX', 'PEXERECORP', 'OB-MERCHANT-1', 'obpay')`,
+       ('obpay_ug', 'Mobile money (ObPay)', 'UG', 'UGX', 'PEXERECORP', 'OB-MERCHANT-1', 'obpay'),
+       ('obpay_ke', 'Mobile money (ObPay)', 'KE', 'KES', 'PEXERECORP', 'OB-MERCHANT-1', 'obpay')`,
   );
   saved = app.services.payments;
 });
@@ -118,6 +120,53 @@ describe('the admin switch between LivePay and ObPay', () => {
     const codes = await channelsOf(m);
     expect(codes).not.toContain('obpay_ug');
     expect(codes).not.toContain('livepay_ug');
+  });
+});
+
+describe('ObPay in other countries (owner, 2026-12-08)', () => {
+  const kenyan = () => registerMember(app, { country: 'KE', phone: `+25471${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}` });
+
+  it('a Kenyan member picks M-Pesa or Airtel Money and activates through ObPay in KES', async () => {
+    const m = await kenyan();
+    const info = (await m.client.get<Body>('/api/payments/channels')).body;
+    expect((info.channels as Body[]).map(c => c.code)).toContain('obpay_ke');
+    expect((info.providerNetworks as Body[]).map(n => n.code)).toEqual(['mpesa', 'airtel_money']);
+    const missing = await collect(m, 'obpay_ke');
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.fields.network).toBeDefined();
+    const res = await m.client.post<Body>('/api/payments/collections', { channel: 'obpay_ke', phone: m.input.phone, network: 'airtel_money' }, key());
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(obpay.sent.find(c => c.reference === res.body.deposit.reference)).toMatchObject({ currency: 'KES', amount: '650.00', network: 'airtel_money' });
+    obpay.status = { status: 'succeeded', rawStatus: 'success', amount: '650', charge: '20', currency: 'KES', kind: 'collect' };
+    expect(await checkRequest(app.services, res.body.deposit.reference as string)).toBe(true);
+    obpay.status = { status: 'pending', rawStatus: 'pending' };
+    expect(((await m.client.get<Body>('/api/me')).body.user as Body).activated).toBe(true);
+    expect(await drift()).toBe(0);
+  });
+
+  it('shows the member the payment page ObPay gives instead of a prompt, only while the payment waits', async () => {
+    const m = await kenyan();
+    obpay.accept = { payUrl: 'https://pay.obpay.online/c/abc123' };
+    const res = await m.client.post<Body>('/api/payments/collections', { channel: 'obpay_ke', phone: m.input.phone, network: 'mpesa' }, key());
+    obpay.accept = {};
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const waiting = ((await m.client.get<Body>('/api/payments/deposits')).body.deposits as Body[])[0]!;
+    expect(waiting.payUrl).toBe('https://pay.obpay.online/c/abc123');
+    obpay.status = { status: 'failed', rawStatus: 'failed', currency: 'KES', kind: 'collect' };
+    await checkRequest(app.services, res.body.deposit.reference as string);
+    obpay.status = { status: 'pending', rawStatus: 'pending' };
+    const after = ((await m.client.get<Body>('/api/payments/deposits')).body.deposits as Body[])[0]!;
+    expect(after.payUrl).toBeUndefined();
+  });
+
+  it('refuses a payment page that is not https', async () => {
+    const m = await kenyan();
+    obpay.accept = { payUrl: 'javascript:alert(1)' };
+    const res = await m.client.post<Body>('/api/payments/collections', { channel: 'obpay_ke', phone: m.input.phone, network: 'mpesa' }, key());
+    obpay.accept = {};
+    expect(res.status).toBe(201);
+    const waiting = ((await m.client.get<Body>('/api/payments/deposits')).body.deposits as Body[])[0]!;
+    expect(waiting.payUrl).toBeUndefined();
   });
 });
 

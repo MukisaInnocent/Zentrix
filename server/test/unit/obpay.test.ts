@@ -54,6 +54,23 @@ describe('ObPay client: collections', () => {
     expect(o).toMatchObject({ op: 'collect', provider: 'obpay', accepted: 'yes' });
   });
 
+  it('sends the network the member picked (Kenya: M-Pesa or Airtel Money)', async () => {
+    const calls: Call[] = [];
+    await client(fakeFetch([[200, { success: true, data: { status: 'pending', prompt_sent: true } }]], calls))
+      .execute({ ...collect, currency: 'KES', phone: '+254712345678', amount: '650', network: 'airtel_money' });
+    expect(body(calls[0])).toMatchObject({ currency: 'KES', amount: 650, phone_number: '254712345678', network: 'airtel_money' });
+  });
+
+  it('passes on the payment page ObPay gives instead of a prompt, https only', async () => {
+    const answer = (url: unknown, sent = false) => client(fakeFetch([[200, { success: true, data: { status: 'pending', prompt_sent: sent, checkout_url: url } }]])).execute(collect);
+    expect((await answer('https://pay.obpay.online/c/abc'))[0]?.payUrl).toBe('https://pay.obpay.online/c/abc');
+    expect((await answer('http://pay.example/c/abc'))[0]?.payUrl).toBeUndefined();
+    expect((await answer('javascript:alert(1)'))[0]?.payUrl).toBeUndefined();
+    expect((await answer('https://user:pw@pay.example/'))[0]?.payUrl).toBeUndefined();
+    expect((await answer('https://pay.obpay.online/c/abc', true))[0]?.payUrl).toBeUndefined();
+    expect((await answer(null))[0]?.payUrl).toBeUndefined();
+  });
+
   it('treats an unconfirmed submission (202), an existing reference (409), a duplicate and server errors as unsure', async () => {
     const one = async (s: number, b: unknown) => (await client(fakeFetch([[s, b]])).execute(collect))[0]?.accepted;
     expect(await one(202, { success: false, submission_state: 'uncertain', error: 'Check this reference' })).toBe('unsure');

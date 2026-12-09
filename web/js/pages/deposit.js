@@ -12,6 +12,16 @@ import { toast } from '../core/toast.js';
 // statement. The page never changes a balance itself.
 let info = null;
 let selected = null;
+// A payment page from the provider (ObPay, where it sends no prompt) replaces the prompt text.
+function showPayPage(d) {
+  const link = $('#waiting-pay');
+  link.hidden = !d?.payUrl;
+  $('#waiting-title').textContent = d?.payUrl ? 'Finish the payment on the payment page' : 'Approve the payment on your phone';
+  if (!d?.payUrl) return;
+  link.href = d.payUrl;
+  $('#waiting-text').textContent = `Open the payment page to pay ${formatMoney(d.claimedAmountMinor, d.currency)}. This page updates by itself once the payment is confirmed.`;
+}
+
 let waitingOnPrompt = false;
 
 const selectedChannel = () => info?.channels.find(x => x.code === selected) ?? null;
@@ -121,6 +131,8 @@ async function refresh() {
   waitingOnPrompt = Boolean(prompt);
   $('#waiting').hidden = !prompt;
   if (prompt) $('#waiting-text').textContent = `We sent a prompt for ${formatMoney(prompt.claimedAmountMinor, prompt.currency)} to ${prompt.senderPhone}. Approve it with your PIN. This page updates by itself.`;
+  // ObPay sent a payment page instead of a prompt: the member opens it to pay.
+  showPayPage(prompt);
   $('#deposits-body').replaceChildren(...(deposits.length
     ? deposits.map(d => h('tr', {},
       h('td', { class: 'zx-td-muted' }, formatDate(d.createdAt, { withTime: true })),
