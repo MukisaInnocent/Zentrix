@@ -405,7 +405,27 @@ async function review(db: PoolClient, r: RequestRow, message: string): Promise<v
   await raise(db, 'payments.provider_review', 'warning', r.currency_code, `${providerLabel(r.provider)} ${r.kind === 'collect' ? 'payment' : 'payout'} ${r.reference} needs a staff check: ${message}`.slice(0, 500), { reference: r.reference });
 }
 
+// What a member reads (Activate, Deposit and Withdraw pages, and the email) when a provider payment fails. The
+// provider's own wording and codes (HTTP 403, LOW_BALANCE_OR_...) stay on the request for staff (owner, 2026-12-10).
+export function memberFailureNote(outcome: ProviderOutcome, kind: 'collect' | 'payout'): string {
+  if (outcome.op !== 'status') {
+    return kind === 'collect'
+      ? 'The mobile money service could not send the payment prompt right now. Please try again in a few minutes, or use another payment method.'
+      : 'The mobile money service could not send this payout.';
+  }
+  if (outcome.status === 'missing') return 'The mobile money service has no record of this payment.';
+  const said = `${outcome.message ?? ''} ${outcome.rawStatus ?? ''}`;
+  if (/balance|insufficient|limit|not.?allowed/i.test(said)) {
+    return kind === 'collect'
+      ? 'The payment was declined: not enough balance on the paying number, or its limit was reached.'
+      : 'The payout was declined by the mobile money network.';
+  }
+  if (/cancel|declin|reject|timeout|timed.?out|expire|pin/i.test(said)) return 'The payment was cancelled or not approved in time.';
+  return kind === 'collect' ? 'The payment did not go through.' : 'The payout did not go through.';
+}
+
 async function fail(db: PoolClient, services: Services, r: RequestRow, outcome: ProviderOutcome, reason: string): Promise<Notice[]> {
+  const memberNote = memberFailureNote(outcome, r.kind);
   const actor = await systemUser(db, services, PROVIDER_ACTOR);
   await db.query(
     `UPDATE provider_requests SET status = 'failed', completed_at = now(), message = $2, provider_ref = coalesce($3, provider_ref) WHERE id = $1`,
@@ -414,13 +434,13 @@ async function fail(db: PoolClient, services: Services, r: RequestRow, outcome: 
   if (r.kind === 'collect') {
     const d = await one<{ public_id: string; reference: string; status: string }>(db, 'SELECT public_id, reference, status FROM deposits WHERE id = $1', [r.deposit_id]);
     if (d.status !== 'pending') return [];
-    await rejectDeposit(db, actor, d.public_id, reason.slice(0, 500));
-    return [{ event: 'deposit_rejected', reference: d.reference, note: reason }];
+    await rejectDeposit(db, actor, d.public_id, memberNote);
+    return [{ event: 'deposit_rejected', reference: d.reference, note: memberNote }];
   }
   const w = await one<{ public_id: string; reference: string; status: string }>(db, 'SELECT public_id, reference, status FROM withdrawals WHERE id = $1', [r.withdrawal_id]);
   if (w.status !== 'processing') return [];
-  await staffWithdrawalAction(db, w.public_id, { action: 'fail', staffId: actor, roles: ['finance'], note: reason.slice(0, 500) });
-  return [{ event: 'withdrawal_failed', reference: w.reference, note: reason }];
+  await staffWithdrawalAction(db, w.public_id, { action: 'fail', staffId: actor, roles: ['finance'], note: memberNote });
+  return [{ event: 'withdrawal_failed', reference: w.reference, note: memberNote }];
 }
 
 async function succeed(db: PoolClient, services: Services, r: RequestRow, outcome: ProviderOutcome): Promise<Notice[]> {
