@@ -11,7 +11,7 @@ import { livePaySignature, type PaymentGateway, type ProviderCommand, type Provi
 import { PaymentGateways } from '../../src/providers/gateways.js';
 import type { Services } from '../../src/services.js';
 import { startTestApp, type TestApp } from '../helpers/app.js';
-import { createStaff, loginStaff, registerMember, type Member } from '../helpers/factories.js';
+import { createStaff, loginStaff, registerMember, type Member, setAutoPayout } from '../helpers/factories.js';
 
 // LivePay (owner, 2026-10-30): activation fees collected and withdrawals paid through the provider API. Test mode runs
 // the simulator; a hand-driven gateway covers answers that arrive later (webhook, status reads).
@@ -23,6 +23,7 @@ const key = () => ({ 'idempotency-key': randomUUID() });
 
 beforeAll(async () => {
   app = await startTestApp();
+  await setAutoPayout(app, 'UG', true);
   await app.owner.query(
     `INSERT INTO payment_channels (code, name, country_code, currency_code, account_name, account_number, provider)
      VALUES ('livepay_ug', 'Mobile money (LivePay)', 'UG', 'UGX', 'PEXERECORP', 'LP0000000001', 'livepay')`,

@@ -10,7 +10,7 @@ import { obPaySignature } from '../../src/providers/obpay.js';
 import { PaymentGateways } from '../../src/providers/gateways.js';
 import type { Services } from '../../src/services.js';
 import { startTestApp, type TestApp } from '../helpers/app.js';
-import { registerMember, type Member } from '../helpers/factories.js';
+import { registerMember, type Member, setAutoPayout } from '../helpers/factories.js';
 
 // Two mobile-money providers side by side (owner, 2026-12-08: LivePay is off, ObPay replaces it, and an admin switches
 // back when LivePay returns). The setting payments.active_provider decides which provider's methods members see and
@@ -42,6 +42,7 @@ const setProvider = (p: 'livepay' | 'obpay') => setSetting(app.owner, 'payments.
 
 beforeAll(async () => {
   app = await startTestApp();
+  await setAutoPayout(app, 'UG', true);
   await app.owner.query(
     `INSERT INTO payment_channels (code, name, country_code, currency_code, account_name, account_number, provider) VALUES
        ('livepay_ug', 'Mobile money (LivePay)', 'UG', 'UGX', 'PEXERECORP', 'LP0000000001', 'livepay'),
@@ -241,6 +242,19 @@ describe('ObPay payouts', () => {
     expect(w.status, JSON.stringify(w.body)).toBe(201);
     return w.body.withdrawal as Body;
   };
+
+  it('with automatic payouts off (owner, 2026-12-10: all withdrawals manual), a withdrawal waits for staff and nothing is sent', async () => {
+    await setAutoPayout(app, 'UG', false);
+    try {
+      const referrer = await fundedReferrer();
+      const w = await withdraw(referrer);
+      expect(w.status).toBe('requested');
+      expect(obpay.sent.filter(c => c.op === 'payout')).toHaveLength(0);
+      expect(livepay.sent.filter(c => c.op === 'payout')).toHaveLength(0);
+    } finally {
+      await setAutoPayout(app, 'UG', true);
+    }
+  });
 
   it('pays an automatic Uganda withdrawal through the chosen provider\'s method, and records ObPay\'s fee', async () => {
     const referrer = await fundedReferrer();

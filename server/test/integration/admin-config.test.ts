@@ -115,7 +115,8 @@ describe('countries and vouchers', () => {
     expect(ke).toMatchObject({ membershipFeeMinor: '65000', withdrawalMinMinor: '70000', withdrawalMaxMinor: '1500000', withdrawalFeeBp: 70, autoPayout: false });
     expect(ke.referralLevelsMinor).toBeNull();
     const ug = (await finance.get<Body>('/api/admin/countries/UG')).body.configHistory[0];
-    expect([ug.referralLevelsMinor, ug.autoPayout]).toEqual([null, true]);
+    // Owner, 2026-12-10: every withdrawal is manual for now (migration 0047).
+    expect([ug.referralLevelsMinor, ug.autoPayout]).toEqual([null, false]);
     const charges = (await finance.get<Body>('/api/admin/withdrawal-charges/KES')).body.bands;
     expect(charges.map((b: Body) => [b.upToMinor, b.chargeMinor])).toEqual([['120000', '11000'], ['220000', '16000'], ['380000', '18000'], ['800000', '20000'], ['1500000', '30000']]);
 

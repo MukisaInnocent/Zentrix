@@ -92,3 +92,20 @@ export function smsCode(body: string): string {
   if (!match?.[1]) throw new Error(`No code in SMS: ${body}`);
   return match[1];
 }
+
+// Owner, 2026-12-10: every withdrawal is manual (migration 0047 switches automatic payouts off). Tests of the automatic
+// path switch it back on for a country with a new settings version, as an admin does in the staff console.
+export async function setAutoPayout(app: TestApp, country: string, on: boolean): Promise<void> {
+  await app.owner.query(
+    `INSERT INTO country_configs (country_code, version, currency_code, membership_fee_minor, withdrawal_min_minor, withdrawal_max_minor,
+       withdrawal_daily_max_minor, withdrawal_fee_bp, withdrawal_fee_min_minor, withdrawal_approval_threshold_minor, new_account_review_days, vat_bp,
+       kyc_level_for_withdrawal, engagement_tasks_enabled, terms_version, privacy_version, is_placeholder, note,
+       referral_level1_minor, referral_level2_minor, referral_level3_minor, auto_payout, fee_currency_code, withdrawal_charge_bp)
+     SELECT country_code, version + 1, currency_code, membership_fee_minor, withdrawal_min_minor, withdrawal_max_minor,
+       withdrawal_daily_max_minor, withdrawal_fee_bp, withdrawal_fee_min_minor, withdrawal_approval_threshold_minor, new_account_review_days, vat_bp,
+       kyc_level_for_withdrawal, engagement_tasks_enabled, terms_version, privacy_version, is_placeholder, 'test',
+       referral_level1_minor, referral_level2_minor, referral_level3_minor, $2, fee_currency_code, withdrawal_charge_bp
+     FROM current_country_configs WHERE country_code = $1 AND auto_payout <> $2`,
+    [country, on],
+  );
+}

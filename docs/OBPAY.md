@@ -21,6 +21,10 @@ How Pexerearn uses ObPay (obpay.online, API docs at obpay.online/docs) beside Li
 - **Payouts (Uganda only).** Before each payout, ObPay's name check (`/verify-name`) gives the name registered on the member's number; the payout is sent to that name. If the network shares no name, nothing is sent and the withdrawal goes straight to staff review (money stays held); staff pay it by hand or reject and refund. Payouts outside Uganda are not sent through ObPay (ObPay needs the name registered on the number and checks it for Uganda only): staff pay them by hand. A country with automatic payouts (Ghana) sends its withdrawals to staff review while ObPay is chosen.
 - **Payout fees must be "I pay".** In the ObPay dashboard set payout fees to wallet-paid ("I pay"), so the member receives the full amount and ObPay's fee comes on top from the wallet. With "Recipient pays", ObPay sends the member less: the status read then shows less than the withdrawal, the payout goes to review with a critical alert, and nothing is recorded as paid.
 
+## Withdrawals are manual for now
+
+Owner, 2026-12-10 (migration 0047): automatic payouts are off in every country. A withdrawal waits for staff, who either **Accept** it (paid by hand) or approve it and press **Send with ObPay** (Uganda). Collections stay automatic. To turn automatic payouts back on for a country: staff console, Countries and fees, Automatic payouts.
+
 ## Safety rules (the same as LivePay's)
 
 - Money moves only on a status read (`GET /transactions/{reference}`) whose amount, currency and kind match. The webhook (`/api/webhooks/obpay`, header `X-ObPay-Signature`, HMAC-SHA256 of the raw body) only triggers that read. ObPay's signature has no timestamp, so a replayed delivery just causes another read.
