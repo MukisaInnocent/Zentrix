@@ -129,7 +129,7 @@ export async function handler(event: SqsEvent | WatchEvent): Promise<{ batchItem
         await putResult(bucket, command.reference, command.op, outcomes);
         await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
         // The provider's HTTP code and its own error text (never keys or phone numbers), so a refusal can be diagnosed.
-        logger.info({ reference: command.reference, op: command.op, provider: command.provider, accepted: outcomes[0]?.accepted, status: outcomes[0]?.status, httpStatus: outcomes[0]?.httpStatus, message: outcomes[0]?.message?.slice(0, 200) }, 'provider command sent');
+        logger.info({ reference: command.reference, op: command.op, provider: command.provider, accepted: outcomes[0]?.accepted, status: outcomes[0]?.status, httpStatus: outcomes[0]?.httpStatus, message: outcomes[0]?.message?.slice(0, 200), amount: outcomes[0]?.amount, charge: outcomes[0]?.charge }, 'provider command sent');
       }
     } catch (err) {
       logger.error({ err: err instanceof Error ? err.message : String(err), messageId: record.messageId }, 'provider command not sent; will retry');
