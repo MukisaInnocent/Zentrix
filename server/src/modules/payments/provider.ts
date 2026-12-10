@@ -164,7 +164,10 @@ export async function startCollection(
   const failed = await one<{ n: string }>(
     db,
     `SELECT count(*) AS n FROM provider_requests r JOIN deposits d ON d.id = r.deposit_id
-     WHERE d.user_id = $1 AND r.status = 'failed' AND r.created_at > now() - interval '1 day'`,
+     WHERE d.user_id = $1 AND r.status = 'failed' AND r.created_at > now() - interval '1 day'
+       -- Only prompts that reached the member (the provider reported a payment status). A request the provider refused
+       -- outright (owner, 2026-12-10: LivePay answered HTTP 403 for half an hour) is not the member's doing.
+       AND r.provider_status IS NOT NULL`,
     [userId],
   );
   if (Number(failed.n) >= BUDGET.failedPromptsPerDay) {

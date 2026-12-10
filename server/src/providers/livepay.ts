@@ -130,10 +130,17 @@ export class LivePayClient implements ProviderExecutor {
       signal: AbortSignal.timeout(this.opts.timeoutMs ?? 20_000),
     });
     let json: Record<string, unknown> = {};
+    const raw = await res.text().catch(() => '');
     try {
-      json = (await res.json()) as Record<string, unknown>;
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) json = parsed as Record<string, unknown>;
     } catch {
-      // Not JSON (a gateway error page): the status code says enough.
+      // Not JSON: a firewall or gateway page in front of LivePay (owner, 2026-12-10: HTTP 403 with no message). Its
+      // title or first words and the answering server are kept as the message, so staff and logs see who refused.
+      const title = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(raw)?.[1];
+      const words = (title ?? raw.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 120);
+      const server = res.headers.get('server') ?? '';
+      json = { message: `Not a LivePay API answer (HTTP ${res.status}${server ? `, server ${server.slice(0, 30)}` : ''})${words ? `: ${words}` : ''}` };
     }
     return { status: res.status, json };
   }

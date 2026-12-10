@@ -160,6 +160,21 @@ describe('ObPay in other countries (owner, 2026-12-08)', () => {
     expect(after.payUrl).toBeUndefined();
   });
 
+  it('refusals by the provider itself (HTTP 403) do not count toward the member\'s daily limit of failed prompts', async () => {
+    const m = await registerMember(app);
+    obpay.accept = { accepted: 'no', httpStatus: 403 };
+    try {
+      for (let i = 0; i < 6; i++) {
+        const res = await collect(m, 'obpay_ug');
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        expect(res.body.deposit.status).toBe('rejected');
+      }
+    } finally {
+      obpay.accept = {};
+    }
+    expect((await collect(m, 'obpay_ug')).status).toBe(201);
+  });
+
   it('refuses a payment page that is not https', async () => {
     const m = await kenyan();
     obpay.accept = { payUrl: 'javascript:alert(1)' };
