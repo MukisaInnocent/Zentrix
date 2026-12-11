@@ -165,9 +165,9 @@ export async function startCollection(
     db,
     `SELECT count(*) AS n FROM provider_requests r JOIN deposits d ON d.id = r.deposit_id
      WHERE d.user_id = $1 AND r.status = 'failed' AND r.created_at > now() - interval '1 day'
-       -- Only prompts that reached the member (the provider reported a payment status). A request the provider refused
-       -- outright (owner, 2026-12-10: LivePay answered HTTP 403 for half an hour) is not the member's doing.
-       AND r.provider_status IS NOT NULL`,
+       -- ObPay: only prompts that reached the member count (a provider status). LivePay counts every failure, as it
+       -- always has (owner, 2026-12-11: LivePay stays exactly as it was; the ObPay changes are for ObPay only).
+       AND (r.provider <> 'obpay' OR r.provider_status IS NOT NULL)`,
     [userId],
   );
   if (Number(failed.n) >= BUDGET.failedPromptsPerDay) {
@@ -408,8 +408,8 @@ async function review(db: PoolClient, r: RequestRow, message: string): Promise<v
   await raise(db, 'payments.provider_review', 'warning', r.currency_code, `${providerLabel(r.provider)} ${r.kind === 'collect' ? 'payment' : 'payout'} ${r.reference} needs a staff check: ${message}`.slice(0, 500), { reference: r.reference });
 }
 
-// What a member reads (Activate, Deposit and Withdraw pages, and the email) when a provider payment fails. The
-// provider's own wording and codes (HTTP 403, LOW_BALANCE_OR_...) stay on the request for staff (owner, 2026-12-10).
+// What a member reads (Activate, Deposit and Withdraw pages, and the email) when an ObPay payment fails. ObPay's own
+// wording and codes stay on the request for staff. LivePay payments keep LivePay's wording (owner, 2026-12-11).
 export function memberFailureNote(outcome: ProviderOutcome, kind: 'collect' | 'payout'): string {
   if (outcome.op !== 'status') {
     return kind === 'collect'
@@ -428,7 +428,8 @@ export function memberFailureNote(outcome: ProviderOutcome, kind: 'collect' | 'p
 }
 
 async function fail(db: PoolClient, services: Services, r: RequestRow, outcome: ProviderOutcome, reason: string): Promise<Notice[]> {
-  const memberNote = memberFailureNote(outcome, r.kind);
+  // ObPay: members read a plain sentence. LivePay keeps its own wording, as it always has (owner, 2026-12-11).
+  const memberNote = r.provider === 'obpay' ? memberFailureNote(outcome, r.kind) : reason.slice(0, 500);
   const actor = await systemUser(db, services, PROVIDER_ACTOR);
   await db.query(
     `UPDATE provider_requests SET status = 'failed', completed_at = now(), message = $2, provider_ref = coalesce($3, provider_ref) WHERE id = $1`,
