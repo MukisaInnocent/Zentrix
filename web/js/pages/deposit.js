@@ -171,7 +171,7 @@ export async function init({ me }) {
     if (selectedChannel()?.provider) {
       const res = await api.post('/api/payments/collections', { purpose: purpose(), channel: selected, amount: data.amount, phone: data.senderPhone, ...(data.network ? { network: data.network } : {}) }, { idempotencyKey: newIdempotencyKey() });
       if (res.deposit.status === 'confirmed') toast.success('Deposit received.');
-      else if (res.deposit.status === 'rejected') toast.error(`The payment did not go through${res.deposit.reviewNote ? `: ${res.deposit.reviewNote}` : '.'}`);
+      else if (res.deposit.status === 'rejected') toast.error(`The payment did not go through.${res.deposit.reviewNote ? ` ${res.deposit.reviewNote}` : ''} Please try again.`);
       else toast.success('Prompt sent. Approve it on your phone.');
     } else {
       const res = await api.post('/api/payments/deposits', { purpose: purpose(), channel: selected, ...data }, { idempotencyKey: newIdempotencyKey() });

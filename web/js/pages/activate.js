@@ -146,7 +146,7 @@ async function refresh() {
   // The latest payment failed (a declined prompt, or a claim staff could not find): say why.
   const latest = list.deposits[0];
   $('#last-failed').hidden = !(latest && latest.status === 'rejected' && !pending);
-  if (latest?.status === 'rejected') $('#last-failed-text').textContent = `Your last payment (${latest.reference}) did not go through${latest.reviewNote ? `: ${latest.reviewNote}` : '.'} You can try again.`;
+  if (latest?.status === 'rejected') $('#last-failed-text').textContent = `Your last payment did not go through.${latest.reviewNote ? ` ${latest.reviewNote}` : ''} Please check the number and its balance, then try again below. Need help? Contact us and quote ${latest.reference}.`;
   $('#form-card').hidden = pending;
   $('#waiting').hidden = !pending;
   $('#pay-area').hidden = pending;

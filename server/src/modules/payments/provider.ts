@@ -413,18 +413,18 @@ async function review(db: PoolClient, r: RequestRow, message: string): Promise<v
 export function memberFailureNote(outcome: ProviderOutcome, kind: 'collect' | 'payout'): string {
   if (outcome.op !== 'status') {
     return kind === 'collect'
-      ? 'The mobile money service could not send the payment prompt right now. Please try again in a few minutes, or use another payment method.'
+      ? 'The mobile money service was busy at that moment.'
       : 'The mobile money service could not send this payout.';
   }
-  if (outcome.status === 'missing') return 'The mobile money service has no record of this payment.';
+  if (outcome.status === 'missing') return kind === 'collect' ? 'The payment was not approved on the phone.' : 'The mobile money service has no record of this payout.';
   const said = `${outcome.message ?? ''} ${outcome.rawStatus ?? ''}`;
   if (/balance|insufficient|limit|not.?allowed/i.test(said)) {
     return kind === 'collect'
-      ? 'The payment was declined: not enough balance on the paying number, or its limit was reached.'
+      ? 'There was not enough money on the paying number, or its limit was reached.'
       : 'The payout was declined by the mobile money network.';
   }
   if (/cancel|declin|reject|timeout|timed.?out|expire|pin/i.test(said)) return 'The payment was cancelled or not approved in time.';
-  return kind === 'collect' ? 'The payment did not go through.' : 'The payout did not go through.';
+  return kind === 'collect' ? 'The mobile money network did not complete it.' : 'The payout did not go through.';
 }
 
 async function fail(db: PoolClient, services: Services, r: RequestRow, outcome: ProviderOutcome, reason: string): Promise<Notice[]> {

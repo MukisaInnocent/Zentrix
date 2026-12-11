@@ -126,8 +126,22 @@ export async function submitDeposit(db: PoolClient, userId: number, claim: Depos
   return depositView(await one<DepositRow>(db, `${DEPOSIT_SELECT} WHERE d.id = $1`, [id]));
 }
 
+// Payments that failed before 2026-12-11 kept the provider's own words ("LivePay refused the request: HTTP 403",
+// "LOW_BALANCE_OR_PAYEE_LIMIT_REACHED_OR_NOT_ALLOWED"). Members read a plain sentence instead (owner, 2026-12-11);
+// staff still see the stored note. Notes staff wrote themselves are shown as written.
+export function memberReviewNote(note: string | null): string | null {
+  if (!note || !/HTTP \d{3}|refused the request|LivePay|ObPay|API answer|[A-Z]{3,}_[A-Z_]{3,}/.test(note)) return note;
+  if (/balance|limit|not.?allowed/i.test(note)) return 'There was not enough money on the paying number, or its limit was reached.';
+  if (/cancel|declin|reject|timeout|timed.?out|expire/i.test(note)) return 'The payment was cancelled or not approved in time.';
+  return 'The mobile money service was busy at that moment.';
+}
+
+export function memberDepositView(d: DepositView): DepositView {
+  return d.status === 'rejected' ? { ...d, reviewNote: memberReviewNote(d.reviewNote) } : d;
+}
+
 export async function listMemberDeposits(db: Db, userId: number, limit = 50): Promise<DepositView[]> {
-  const list = (await rows<DepositRow>(db, `${DEPOSIT_SELECT} WHERE d.user_id = $1 ORDER BY d.id DESC LIMIT $2`, [userId, limit])).map(depositView);
+  const list = (await rows<DepositRow>(db, `${DEPOSIT_SELECT} WHERE d.user_id = $1 ORDER BY d.id DESC LIMIT $2`, [userId, limit])).map(depositView).map(memberDepositView);
   const waiting = list.filter(d => d.method === 'api' && d.status === 'pending').map(d => d.id);
   if (waiting.length === 0) return list;
   const links = await rows<{ public_id: string; pay_url: string }>(

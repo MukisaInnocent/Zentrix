@@ -10,7 +10,7 @@ import { currentCountryConfig } from '../countries/service.js';
 import { idempotent, moneyTx } from '../ledger/idempotency.js';
 import { BALANCE_SOURCES, getWalletSummary, memberInfo, requireConfig } from '../wallet/service.js';
 import { exponentOf, flagActive, listChannels, publicChannel } from './common.js';
-import { cancelDeposit, DEPOSIT_SELECT, depositView, listMemberDeposits, submitDeposit, type DepositRow } from './deposits.js';
+import { cancelDeposit, DEPOSIT_SELECT, depositView, listMemberDeposits, memberDepositView, submitDeposit, type DepositRow } from './deposits.js';
 import { addMessage, findIssue, ISSUE_CATEGORIES, ISSUE_SELECT, issueView, messagesOf, openIssue, type IssueRow } from './issues.js';
 import { chargeBands, listMemberWithdrawals, memberCancelWithdrawal, quoteWithdrawal, requestWithdrawal, WITHDRAWAL_SELECT, withdrawalView, type WithdrawalRow } from './withdrawals.js';
 import { maybeOne, rows } from '../../db/sql.js';
@@ -179,7 +179,7 @@ export function paymentsRouter(services: Services): Router {
     }
     const id = (result.body.deposit as { id: string }).id;
     const now = await maybeOne<DepositRow>(pool, `${DEPOSIT_SELECT} WHERE d.public_id = $1`, [id]);
-    res.status(result.status).json(now ? { deposit: depositView(now) } : result.body);
+    res.status(result.status).json(now ? { deposit: memberDepositView(depositView(now)) } : result.body);
   });
 
   router.post('/deposits/:id/cancel', async (req, res) => {
