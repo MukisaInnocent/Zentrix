@@ -166,3 +166,5 @@ The reference screenshots from another platform are visual inspiration only. Nev
 - `npm run dev`: embedded Postgres in `.data/dev-pg`, migrations, test seed (fake staff with TOTP secrets in `.data/seed-credentials.txt`), app on port 3000. Staff console at `/admin/index.html`.
 - `npm test` (Vitest on real Postgres), `npm run lint`, `npm run typecheck`, `npm run check` for all three.
 - `npm run worker` runs scheduled jobs, including the 5-minute balance check.
+
+- 2026-12-11 (owner): LivePay works as it did before the ObPay work (same requests; every failed LivePay prompt counts toward the 5 a day). Only the member-facing failure text is ours for both providers (`memberFailureNote`); the provider's own reason stays on the request for staff. For ObPay alone, refusals by ObPay itself (no payment status) do not count toward the 5. Deployed 2026-12-11 from `artifacts/pexa-lambda-052922b.zip` with `aws lambda update-function-code`; a Terraform state lock from a stopped run on 2026-12-10 still needs `terraform force-unlock` (owner's approval) before the next Terraform apply.
