@@ -107,7 +107,8 @@ describe('LivePay collections', () => {
     const member = await registerMember(app, { phone: `+25670${randomInt(1000, 9999)}000` });
     const declined = await collect(member);
     expect(declined.body.deposit).toMatchObject({ status: 'rejected' });
-    expect(declined.body.deposit.reviewNote).toMatch(/declined/);
+    // Members read our own sentence; LivePay's words stay on the request for staff (owner, 2026-12-11).
+    expect(declined.body.deposit.reviewNote).toBe('The payment was cancelled or not approved in time.');
     for (let i = 0; i < 4; i++) expect((await collect(member)).body.deposit.status).toBe('rejected');
     expect((await collect(member)).body.error?.code).toBe('payments.too_many_failed');
   });

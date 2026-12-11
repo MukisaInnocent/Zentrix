@@ -408,8 +408,8 @@ async function review(db: PoolClient, r: RequestRow, message: string): Promise<v
   await raise(db, 'payments.provider_review', 'warning', r.currency_code, `${providerLabel(r.provider)} ${r.kind === 'collect' ? 'payment' : 'payout'} ${r.reference} needs a staff check: ${message}`.slice(0, 500), { reference: r.reference });
 }
 
-// What a member reads (Activate, Deposit and Withdraw pages, and the email) when an ObPay payment fails. ObPay's own
-// wording and codes stay on the request for staff. LivePay payments keep LivePay's wording (owner, 2026-12-11).
+// What a member reads (Activate, Deposit and Withdraw pages, and the email) when a provider payment fails, LivePay or
+// ObPay. The provider's own wording and codes stay on the request for staff (owner, 2026-12-10 and 2026-12-11).
 export function memberFailureNote(outcome: ProviderOutcome, kind: 'collect' | 'payout'): string {
   if (outcome.op !== 'status') {
     return kind === 'collect'
@@ -428,8 +428,8 @@ export function memberFailureNote(outcome: ProviderOutcome, kind: 'collect' | 'p
 }
 
 async function fail(db: PoolClient, services: Services, r: RequestRow, outcome: ProviderOutcome, reason: string): Promise<Notice[]> {
-  // ObPay: members read a plain sentence. LivePay keeps its own wording, as it always has (owner, 2026-12-11).
-  const memberNote = r.provider === 'obpay' ? memberFailureNote(outcome, r.kind) : reason.slice(0, 500);
+  // Members read our own plain sentence for every provider (owner, 2026-12-11).
+  const memberNote = memberFailureNote(outcome, r.kind);
   const actor = await systemUser(db, services, PROVIDER_ACTOR);
   await db.query(
     `UPDATE provider_requests SET status = 'failed', completed_at = now(), message = $2, provider_ref = coalesce($3, provider_ref) WHERE id = $1`,
