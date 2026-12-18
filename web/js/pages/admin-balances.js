@@ -41,6 +41,8 @@ function renderSummary(report) {
       equationRow('Deposit balances', money(c.memberDepositMinor, c.currency)),
       equationRow('Task earnings', money(c.memberTaskMinor, c.currency)),
       equationRow('Withdrawals on hold', money(c.memberHeldMinor, c.currency)),
+      equationRow('Aviator balances', money(c.memberAviatorMinor, c.currency)),
+      equationRow('Shop sales on hold', money(c.memberSalesHoldMinor, c.currency)),
       equationRow('Members are owed', money(c.liabilitiesMinor, c.currency), true)),
     h('div', { class: 'zx-equation' },
       equationRow('Ledger says held', money(c.ledgerHeldMinor, c.currency)),

@@ -20,7 +20,7 @@ export const SYSTEM_KINDS = [
 export type SystemKind = (typeof SYSTEM_KINDS)[number];
 
 export type AccountRef =
-  | { kind: 'member_main' | 'member_deposit' | 'member_withdrawal_hold' | 'member_debt' | 'member_aviator'; userId: number; currency: string }
+  | { kind: 'member_main' | 'member_deposit' | 'member_withdrawal_hold' | 'member_debt' | 'member_aviator' | 'member_sales_hold'; userId: number; currency: string }
   | { kind: 'member_task'; userId: number; module: TaskModule; currency: string }
   | { kind: 'payment_clearing'; channelId: number; currency: string }
   // One per task: its budget, issued from task_credit, which pays the task's rewards.

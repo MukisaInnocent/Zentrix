@@ -21,11 +21,12 @@ resource "aws_cloudfront_origin_access_control" "web" {
 }
 
 # The same headers the app sets with helmet (server/src/http/basics.ts), for the static pages.
+# connect-src also allows the shop's file bucket: the browser uploads products straight to it (shop-files.tf).
 resource "aws_cloudfront_response_headers_policy" "security" {
   name = "${local.name}-security"
   security_headers_config {
     content_security_policy {
-      content_security_policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src https://www.youtube-nocookie.com https://www.tiktok.com; frame-ancestors 'none'; upgrade-insecure-requests"
+      content_security_policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://${aws_s3_bucket.products.bucket_regional_domain_name}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src https://www.youtube-nocookie.com https://www.tiktok.com; frame-ancestors 'none'; upgrade-insecure-requests"
       override                = true
     }
     strict_transport_security {

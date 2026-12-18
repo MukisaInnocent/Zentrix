@@ -93,6 +93,7 @@
 @media (min-width: 900px) { .zx-split { grid-template-columns: 1fr 1fr; } .zx-split--wide { grid-template-columns: 1.4fr 1fr; } }
 .zx-auto-grid { display: grid; gap: var(--zx-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
 .zx-auto-grid--lg { gap: var(--zx-space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.zx-prewrap { white-space: pre-line; overflow-wrap: anywhere; }
 .zx-auto-grid--sm { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
 .zx-stack-3 { display: grid; gap: var(--zx-space-3); }
 .zx-stack-4 { display: grid; gap: var(--zx-space-4); }

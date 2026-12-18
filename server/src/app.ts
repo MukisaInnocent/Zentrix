@@ -25,7 +25,9 @@ import { ebooksRouter } from './modules/ebooks/routes.js';
 import { videosRouter } from './modules/videos/routes.js';
 import { aviatorRouter } from './modules/aviator/routes.js';
 import { tipsRouter } from './modules/tips/routes.js';
+import { shopRouter } from './modules/shop/routes.js';
 import { walletRouter } from './modules/wallet/routes.js';
+import { LocalProductFiles } from './providers/product-files.js';
 import type { Services } from './services.js';
 
 // Paths relative to the /api router.
@@ -77,6 +79,9 @@ export function createApp(services: Services): express.Express {
   // (modules/email/unsubscribe.ts).
   app.use('/api/email/unsubscribe', unsubscribeRouter(services));
 
+  // Local development and tests only: signed links to shop files on disk (on AWS the links point at S3).
+  if (services.productFiles instanceof LocalProductFiles) app.use('/api/product-files', services.productFiles.router());
+
   const api = Router();
   api.use(noStore);
   api.use(sameOriginJson(config));
@@ -105,6 +110,7 @@ export function createApp(services: Services): express.Express {
   api.use('/videos', videosRouter(services));
   api.use('/tips', tipsRouter(services));
   api.use('/aviator', aviatorRouter(services));
+  api.use('/shop', shopRouter(services));
   api.use((_req: Request, _res: Response, next: NextFunction) => next(notFound('api.not_found', 'API endpoint not found.')));
   app.use('/api', api);
 

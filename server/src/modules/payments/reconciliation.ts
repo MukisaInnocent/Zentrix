@@ -31,6 +31,7 @@ export interface CurrencyReport {
   memberTaskMinor: string;
   memberHeldMinor: string;
   memberAviatorMinor: string;
+  memberSalesHoldMinor: string;
   ledgerHeldMinor: string;
   fundsHeldMinor: string;
   coverageMinor: string;
@@ -93,7 +94,9 @@ export async function buildReport(db: Db): Promise<Report> {
     // Aviator balances are real money owed to members (owner, 2026-11-19).
     const aviator = sum('member_aviator');
     // Task earnings are not counted: they cannot be withdrawn and are not real money yet (owner, 2026-11-05).
-    const liabilities = main + deposit + held + aviator;
+    // Shop sales waiting out their hold belong to the seller, or to the buyer if refunded (owner, 2026-12-18).
+    const salesHold = sum('member_sales_hold');
+    const liabilities = main + deposit + held + aviator + salesHold;
     const positions = channels.filter(c => c.currency_code === currency).map((c): ChannelPosition => {
       const ledger = BigInt(c.ledger ?? '0');
       return {
@@ -120,7 +123,7 @@ export async function buildReport(db: Db): Promise<Report> {
     }
     return {
       currency, ok: !findings.some(f => f.severity === 'critical'), liabilitiesMinor: liabilities.toString(), memberMainMinor: main.toString(), memberDepositMinor: deposit.toString(),
-      memberTaskMinor: task.toString(), memberHeldMinor: held.toString(), memberAviatorMinor: aviator.toString(), ledgerHeldMinor: ledgerHeld.toString(), fundsHeldMinor: funds.toString(),
+      memberTaskMinor: task.toString(), memberHeldMinor: held.toString(), memberAviatorMinor: aviator.toString(), memberSalesHoldMinor: salesHold.toString(), ledgerHeldMinor: ledgerHeld.toString(), fundsHeldMinor: funds.toString(),
       coverageMinor: (funds - liabilities).toString(), unverifiedChannels: positions.filter(p => p.statementMinor === null).length, system, channels: positions, findings,
     };
   });

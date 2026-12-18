@@ -41,6 +41,8 @@ locals {
     FX_S3_BUCKET = aws_s3_bucket.outbox.bucket
     # Site visitor counts for the staff Events page: the visits function leaves them under stats/visits/.
     VISITS_S3_BUCKET = var.visitor_logs_enabled ? aws_s3_bucket.outbox.bucket : ""
+    # Files members sell in the shop (shop-files.tf).
+    PRODUCTS_S3_BUCKET = aws_s3_bucket.products.bucket
     # Mobile money (paygate.tf): off (manual payments) until enabled; then LivePay and/or ObPay through the S3
     # handoff. Staff choose which one members use (Settings, Mobile money provider).
     PAYMENT_PROVIDER            = local.paygate_on ? join(",", compact([var.livepay_enabled ? "livepay" : "", var.obpay_enabled ? "obpay" : ""])) : "none"

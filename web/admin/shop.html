@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shop · Pexerearn Staff</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#5b2bd6">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/app.css">
+<script src="/js/theme-init.js"></script>
+<script type="module" src="/js/app.js"></script>
+</head>
+<body data-page="admin-shop" data-shell="admin">
+<main id="main">
+<div class="zx-page">
+  <div class="zx-page-head">
+    <div>
+      <h1>Shop</h1>
+      <p>Digital products members sell to each other. Open each file and check it before approving: no copied books or music, no adult content, no programs or scams. Be careful with ZIP files from sellers you do not know.</p>
+    </div>
+  </div>
+  <div class="zx-card zx-stack-3">
+    <h2>Products</h2>
+    <div id="product-filter" class="zx-seg" role="group" aria-label="Product status"></div>
+    <div class="zx-table-wrap">
+      <table class="zx-table">
+        <thead><tr><th scope="col">Product</th><th scope="col">Seller</th><th scope="col">Price</th><th scope="col">File</th><th scope="col">Sales</th><th scope="col">Actions</th></tr></thead>
+        <tbody id="products"><tr><td colspan="6" class="zx-td-empty">Loading...</td></tr></tbody>
+      </table>
+    </div>
+    <div id="product-pager" class="zx-row-actions"></div>
+  </div>
+  <div class="zx-card zx-stack-3">
+    <h2>Orders</h2>
+    <p class="zx-hint">The price is held until the seller is paid. For a reported order, refund the buyer or pay the seller.</p>
+    <div id="order-filter" class="zx-seg" role="group" aria-label="Order status"></div>
+    <div class="zx-table-wrap">
+      <table class="zx-table">
+        <thead><tr><th scope="col">Order</th><th scope="col">Buyer</th><th scope="col">Seller</th><th scope="col">Price</th><th scope="col">Commission</th><th scope="col">Details</th><th scope="col">Actions</th></tr></thead>
+        <tbody id="orders"><tr><td colspan="7" class="zx-td-empty">Loading...</td></tr></tbody>
+      </table>
+    </div>
+    <div id="order-pager" class="zx-row-actions"></div>
+  </div>
+</div>
+</main>
+</body>
+</html>

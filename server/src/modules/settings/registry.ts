@@ -101,6 +101,13 @@ export const SETTING_DEFS = {
     },
     description: "Mobile-money networks LivePay needs for each currency except UGX: the code sent to LivePay, the name members see, and the number prefixes (digits after the country code) used to pick the network for payouts. TODO(owner): confirm LivePay's codes.",
   },
+  // The shop (owner, 2026-12-18): 10% commission, sellers paid 7 days after a sale. Each order keeps the terms it was
+  // bought under.
+  'shop.terms': {
+    schema: z.strictObject({ commissionBp: z.int().min(0).max(5_000), holdDays: z.int().min(1).max(60) }),
+    fallback: { commissionBp: 1_000, holdDays: 7 },
+    description: "The shop: the platform's commission on each sale, and how many days a sale is held before the seller can withdraw it. Applies to new sales.",
+  },
   'community.url': {
     schema: z.url({ protocol: /^https$/ }).nullable(),
     fallback: null,

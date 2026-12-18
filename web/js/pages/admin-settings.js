@@ -69,6 +69,17 @@ const KNOWN = {
     show: v => (v === 'member' ? 'The member' : 'The platform'),
     read: v => v.payer,
   },
+  'shop.terms': {
+    title: 'Shop commission and hold',
+    fields: [
+      { name: 'percent', label: 'Commission on each sale (%)', inputmode: 'decimal' },
+      { name: 'holdDays', label: 'Days before the seller is paid', type: 'number' },
+    ],
+    hint: 'Between 0 and 50 percent, and 1 to 60 days. Orders already made keep the terms they were bought under.',
+    toForm: v => ({ percent: v.commissionBp / 100, holdDays: v.holdDays }),
+    show: v => `${v.commissionBp / 100}% commission · seller paid after ${v.holdDays} day(s)`,
+    read: v => ({ commissionBp: Math.round(Number(v.percent) * 100), holdDays: Number(v.holdDays) }),
+  },
   'community.url': {
     title: 'Community link',
     fields: [{ name: 'url', label: 'Link (https), or leave empty for none' }],

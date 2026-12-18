@@ -47,6 +47,8 @@ const EnvSchema = z.object({
   FX_S3_BUCKET: z.string().regex(/^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/).optional(),
   // AWS: the bucket where the visits function leaves the daily visitor counts for the staff Events page. Empty: none.
   VISITS_S3_BUCKET: z.string().regex(/^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/).optional(),
+  // AWS: the private bucket for files members sell in the shop. Empty: local disk in test mode, closed in live mode.
+  PRODUCTS_S3_BUCKET: z.string().regex(/^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/).optional(),
   GEOIP_PROVIDER: z.enum(['none', 'test-header']).default('none'),
   // Mobile-money provider APIs (owner, 2026-10-30: LivePay; 2026-12-08: ObPay beside it, an admin picks which one
   // members use). 'none', 'simulator', or a comma list of real providers ("livepay,obpay"). Default: the simulator in
@@ -107,6 +109,7 @@ export interface Config {
   fxProvider: 'open-er-api' | 's3' | 'none';
   fxS3Bucket: string | null;
   visitsS3Bucket: string | null;
+  productsS3Bucket: string | null;
   geoipProvider: 'none' | 'test-header';
   // 'live': the real providers in paymentProviders (empty otherwise).
   paymentProvider: 'none' | 'simulator' | 'live';
@@ -210,6 +213,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     fxProvider: e.FX_PROVIDER,
     fxS3Bucket: e.FX_S3_BUCKET && e.FX_S3_BUCKET.length > 0 ? e.FX_S3_BUCKET : null,
     visitsS3Bucket: e.VISITS_S3_BUCKET && e.VISITS_S3_BUCKET.length > 0 ? e.VISITS_S3_BUCKET : null,
+    productsS3Bucket: e.PRODUCTS_S3_BUCKET || null,
     geoipProvider: e.GEOIP_PROVIDER,
     // The simulator activates members without money, so it is not the default on a production deployment (the launch
     // runs in test mode on AWS with manual payments).

@@ -62,6 +62,15 @@ const MEMBER_NAV = [
       { id: 'quick-loans', href: '/quick-loans', icon: 'coins', label: 'nav.quickLoans' },
     ],
   },
+  // The shop (owner, 2026-12-18): members sell digital files to each other.
+  {
+    group: 'nav.group.shop',
+    items: [
+      { id: 'shop-browse', href: '/shop?view=browse', icon: 'gift', label: 'nav.shopBrowse' },
+      { id: 'shop-purchases', href: '/shop?view=purchases', icon: 'deposit', label: 'nav.shopPurchases' },
+      { id: 'shop-sell', href: '/shop?view=sell', icon: 'coins', label: 'nav.shopSell' },
+    ],
+  },
   {
     group: 'nav.group.learn',
     items: [
@@ -144,6 +153,7 @@ const ADMIN_NAV = [
       { id: 'admin-videos', href: '/admin/videos', icon: 'play', label: 'admin.nav.videos' },
       { id: 'admin-tips', href: '/admin/tips', icon: 'chart', label: 'admin.nav.tips' },
       { id: 'admin-aviator', href: '/admin/aviator', icon: 'send', label: 'admin.nav.aviator' },
+      { id: 'admin-shop', href: '/admin/shop', icon: 'gift', label: 'admin.nav.shop' },
       { id: 'admin-ebooks', href: '/admin/ebooks', icon: 'book', label: 'admin.nav.ebooks' },
     ],
   },

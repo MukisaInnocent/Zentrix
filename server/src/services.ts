@@ -5,6 +5,7 @@ import { createFxSource, type FxSource } from './providers/fx.js';
 import { createGeoIp, type GeoIp } from './providers/geoip.js';
 import { createGateways, type PaymentGateways } from './providers/gateways.js';
 import { createMailer, type Mailer } from './providers/mail.js';
+import { createProductFiles, type ProductFiles } from './providers/product-files.js';
 import { createSmsSender, type SmsSender } from './providers/sms.js';
 import { createProviderBalance, type ProviderBalanceSource } from './providers/provider-balance.js';
 import { createVisitsSource, type VisitsSource } from './providers/visits.js';
@@ -24,6 +25,8 @@ export interface Services {
   visits: VisitsSource | null;
   // The providers' real balances for the Overall balance page; null without a real provider.
   providerBalance: ProviderBalanceSource | null;
+  // Files sold in the shop; null in live mode until the bucket exists.
+  productFiles: ProductFiles | null;
   now: () => Date;
 }
 
@@ -49,6 +52,7 @@ export function createServices(config: Config, logger: Logger, overrides: Partia
     payments: overrides.payments !== undefined ? overrides.payments : createGateways(config),
     visits: overrides.visits !== undefined ? overrides.visits : createVisitsSource(config),
     providerBalance: overrides.providerBalance !== undefined ? overrides.providerBalance : createProviderBalance(config),
+    productFiles: overrides.productFiles !== undefined ? overrides.productFiles : createProductFiles(config),
     now: overrides.now ?? (() => new Date()),
   };
 }
