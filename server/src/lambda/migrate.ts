@@ -4,6 +4,7 @@ import { createServices } from '../services.js';
 // AWS Lambda entry the deploy pipeline invokes (the database is private, so GitHub Actions cannot reach it):
 //   { "action": "migrate" }  applies pending migrations as the database owner and checks the mode stamp;
 //   { "action": "fingerprint" }  read-only fingerprint of every table, for the account move (docs/MIGRATION.md);
+//   { "action": "earnings-report" }  read-only net earnings per day from the ledger (owner, 2026-12-18);
 //   { "action": "check-keys" }   counts the authenticator secrets the DATA_ENCRYPTION_KEY opens (account move);
 //   { "action": "seed" }     adds the fake test data, only in test mode on a test database.
 //   { "action": "livepay-trial-reset", "accountNumber": "LP..." }  staging LivePay trial (owner, 2026-10-30): keeps
@@ -67,6 +68,17 @@ export async function handler(event: MigrateEvent): Promise<Record<string, unkno
       await owner.end();
     }
   }
+  // Read-only earnings per day (owner, 2026-12-18): src/ops/earnings.ts.
+  if (event.action === 'earnings-report') {
+    const { createPool } = await import('../db/pool.js');
+    const { earningsReport } = await import('../ops/earnings.js');
+    const owner = createPool({ url: config.databaseUrl, ssl: config.databaseSsl, max: 1, appRole: null, logger, connectTimeoutMs: 30_000 });
+    try {
+      return { action: 'earnings-report', ...(await earningsReport(owner)) };
+    } finally {
+      await owner.end();
+    }
+  }
   if (event.action === 'migrate') {
     const applied = await migrateAndStamp(config, logger);
     logger.info({ applied }, 'migrations applied');
@@ -95,5 +107,5 @@ export async function handler(event: MigrateEvent): Promise<Record<string, unkno
       await services.pool.end();
     }
   }
-  throw new Error('Pass an action: migrate, fingerprint, check-keys, seed, livepay-trial-reset, golive-status, admin-create, golive-sign or golive-revoke.');
+  throw new Error('Pass an action: migrate, fingerprint, check-keys, earnings-report, seed, livepay-trial-reset, golive-status, admin-create, golive-sign or golive-revoke.');
 }
