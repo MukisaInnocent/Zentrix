@@ -68,12 +68,14 @@ function renderPaybox() {
       h('p', { class: 'zx-hint' }, 'Never share your PIN or card code. Pexerearn staff will never ask for it.'));
     return;
   }
+  // Sending straight to the account (owner, 2026-12-21: payments are manual). A merchant code is paid as a merchant;
+  // a plain number is sent money to.
   const steps = c.ussdCode
-    ? [`Dial ${c.ussdCode} on your phone.`, `Choose pay merchant and enter the code ${code}.`, `Enter the amount ${fee} and confirm with your PIN.`, 'Copy the transaction ID from the confirmation message.']
-    : [`Send ${fee} to the account below.`, 'Check the account name before you confirm.', 'Copy the transaction ID or reference from your receipt.'];
+    ? [`Dial ${c.ussdCode} on your phone.`, c.merchantCode ? `Choose pay merchant and enter the code ${code}.` : `Choose send money and enter the number ${code}.`, `Check that the name shown is ${c.accountName}.`, `Enter the amount ${fee} and confirm with your PIN.`, 'Copy the transaction ID from the confirmation message.', 'Enter it below and press Submit payment. Our team checks it and opens your account.']
+    : [`Send exactly ${fee} to the account below.`, `Check that the name shown is ${c.accountName} before you confirm.`, 'Copy the transaction ID or reference from your receipt.', 'Enter it below and press Submit payment. Our team checks it and opens your account.'];
   box.replaceChildren(
     c.ussdCode ? copyRow('Dial', c.ussdCode) : null,
-    copyRow(c.ussdCode ? 'Merchant code' : 'Account', code),
+    copyRow(c.ussdCode ? (c.merchantCode ? 'Merchant code' : 'Number') : 'Account', code),
     h('div', { class: 'zx-paybox__row' }, h('span', { class: 'zx-hint' }, 'Account name'), h('strong', { class: 'zx-paybox__value' }, c.accountName)),
     h('div', { class: 'zx-paybox__row' }, h('span', { class: 'zx-hint' }, 'Amount'), h('strong', { class: 'zx-paybox__value' }, fee)),
     h('ol', { class: 'zx-steps-list' }, steps.map(x => h('li', {}, x))),

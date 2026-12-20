@@ -73,10 +73,15 @@ function renderPaybox() {
       h('p', { class: 'zx-hint' }, 'Never share your PIN or card code. Pexerearn staff will never ask for it.'));
     return;
   }
+  // Sending straight to the account (owner, 2026-12-21: payments are manual).
+  const steps = c.ussdCode
+    ? [`Dial ${c.ussdCode} on your phone.`, c.merchantCode ? `Choose pay merchant and enter the code ${code}.` : `Choose send money and enter the number ${code}.`, `Check that the name shown is ${c.accountName}.`, 'Enter the amount you want to deposit and confirm with your PIN.', 'Copy the transaction ID from the confirmation message.', 'Enter it below with the amount and press Submit deposit. Our team checks it and adds it.']
+    : ['Send the amount you want to deposit to the account below.', `Check that the name shown is ${c.accountName} before you confirm.`, 'Copy the transaction ID or reference from your receipt.', 'Enter it below with the amount and press Submit deposit. Our team checks it and adds it.'];
   box.replaceChildren(
     c.ussdCode ? row('Dial', c.ussdCode, true) : null,
-    row(c.ussdCode ? 'Merchant code' : 'Account', code, true),
+    row(c.ussdCode ? (c.merchantCode ? 'Merchant code' : 'Number') : 'Account', code, true),
     row('Account name', c.accountName),
+    h('ol', { class: 'zx-steps-list' }, steps.map(x => h('li', {}, x))),
     c.instructions ? h('p', { class: 'zx-hint' }, c.instructions) : null,
     h('p', { class: 'zx-hint' }, 'Never share your PIN. Pexerearn staff will never ask for it.'));
 }

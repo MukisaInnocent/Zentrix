@@ -38,7 +38,7 @@ let livepay: HandGateway;
 let obpay: HandGateway;
 let saved: Services['payments'];
 
-const setProvider = (p: 'livepay' | 'obpay') => setSetting(app.owner, 'payments.active_provider', p, null, 'test');
+const setProvider = (p: 'livepay' | 'obpay' | 'manual') => setSetting(app.owner, 'payments.active_provider', p, null, 'test');
 
 beforeAll(async () => {
   app = await startTestApp();
@@ -322,5 +322,28 @@ describe('ObPay payouts', () => {
     expect(obpay.sent.filter(c => c.op === 'payout')).toHaveLength(0);
     if (w.status === 'processing') expect(livepay.sent.filter(c => c.op === 'payout').map(c => c.reference)).toEqual([w.reference]);
     else expect(w.status).toBe('requested');
+  });
+  it('manual only (owner, 2026-12-21): no prompts, no automatic payout, members see only manual methods', async () => {
+    const referrer = await fundedReferrer();
+    await app.owner.query(
+      `INSERT INTO payment_channels (code, name, country_code, currency_code, account_name, account_number, ussd_code)
+       VALUES ('manual_ug_t', 'MTN Mobile Money', 'UG', 'UGX', 'PEXERECORP', '+256700000009', '*165#') ON CONFLICT (code) DO NOTHING`,
+    );
+    await setProvider('manual');
+    const sentBefore = obpay.sent.length + livepay.sent.length;
+    try {
+      const codes = await channelsOf(referrer);
+      expect(codes).toContain('manual_ug_t');
+      expect(codes).not.toContain('obpay_ug');
+      expect(codes).not.toContain('livepay_ug');
+      const prompt = await collect(await registerMember(app), 'obpay_ug');
+      expect(prompt.body.error?.code).toBe('payments.channel_unavailable');
+      const w = await withdraw(referrer);
+      expect(w.status).toBe('requested');
+      expect(w.channel.code).toBe('manual_ug_t');
+      expect(obpay.sent.length + livepay.sent.length).toBe(sentBefore);
+    } finally {
+      await app.owner.query(`UPDATE payment_channels SET removed_at = now(), deposits_enabled = false, payouts_enabled = false WHERE code = 'manual_ug_t'`);
+    }
   });
 });

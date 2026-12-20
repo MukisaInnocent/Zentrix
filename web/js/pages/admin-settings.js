@@ -55,10 +55,10 @@ const KNOWN = {
   },
   'payments.active_provider': {
     title: 'Mobile money provider',
-    fields: [{ name: 'provider', label: 'Members pay and are paid through', type: 'select', options: [{ value: 'livepay', label: 'LivePay' }, { value: 'obpay', label: 'ObPay' }] }],
-    hint: 'Members see only this provider\'s payment methods, and automatic and staff payouts go through it. Payments already started finish with the provider that started them. Check that this provider has a payment method for each country first.',
+    fields: [{ name: 'provider', label: 'Members pay and are paid through', type: 'select', options: [{ value: 'livepay', label: 'LivePay' }, { value: 'obpay', label: 'ObPay' }, { value: 'manual', label: 'Manual only (no provider)' }] }],
+    hint: 'Members see only this provider\'s payment methods, and automatic and staff payouts go through it. Manual only: no prompts and no API payouts; members see the manual methods (send money directly, then enter the transaction ID) and staff confirm deposits and pay withdrawals by hand. Payments already started finish with the provider that started them. Check that each country has a payment method for the choice first.',
     toForm: v => ({ provider: v }),
-    show: v => (v === 'obpay' ? 'ObPay' : 'LivePay'),
+    show: v => ({ obpay: 'ObPay', manual: 'Manual only (no provider)' })[v] ?? 'LivePay',
     read: v => v.provider,
   },
   'livepay.charge_payer': {

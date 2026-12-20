@@ -11,6 +11,7 @@ How Pexerearn uses ObPay (obpay.online, API docs at obpay.online/docs) beside Li
   - a new withdrawal is assigned that provider's method.
 - A payment or payout already started finishes with the provider that started it, whatever the switch says. Its status reads and webhooks still go to that provider.
 - The fallback is LivePay, so deploying this changes nothing until an admin switches.
+- **Manual only** (owner, 2026-12-21): the third choice of the same setting (`manual`). No provider is used: members see only the manual methods (send money straight to the number or merchant code shown, then enter the transaction ID), no prompt is sent, nothing is paid automatically, and **Send with ...** does not appear; staff confirm deposits against the statement and pay withdrawals by hand (Accept). Before switching, each country needs a manual method (Payment methods, How members pay = manual) with the real number, account name and USSD code; without one, members see "Payment methods for your country are being set up".
 
 ## What ObPay does here
 

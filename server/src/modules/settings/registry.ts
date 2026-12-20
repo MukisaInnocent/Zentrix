@@ -70,10 +70,13 @@ export const SETTING_DEFS = {
   // Owner, 2026-12-08: LivePay is off and ObPay takes over; when LivePay is back an admin switches here, with no
   // deploy. Members see only this provider's payment methods, and automatic and staff payouts go through it. Payments
   // already started finish with the provider that started them. The fallback keeps today's behaviour.
+  // Owner, 2026-12-21: 'manual' switches both providers off for now: members see only the manual methods (send money
+  // straight to the account shown, then enter the transaction ID), no prompt is sent and no payout goes through an
+  // API. Staff confirm deposits and pay withdrawals by hand. Payments already started still finish with their provider.
   'payments.active_provider': {
-    schema: z.enum(['livepay', 'obpay']),
+    schema: z.enum(['livepay', 'obpay', 'manual']),
     fallback: 'livepay',
-    description: 'The mobile money provider members pay through and payouts are sent with: LivePay or ObPay.',
+    description: 'The mobile money provider members pay through and payouts are sent with: LivePay, ObPay, or manual only (no provider: members send money directly and staff confirm it).',
   },
   'livepay.charge_payer': {
     schema: z.enum(['platform', 'member']),

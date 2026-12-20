@@ -51,13 +51,16 @@ interface RequestRow {
 }
 
 // The provider members pay through and payouts go out with (staff setting, owner 2026-12-08).
-export async function activeProvider(db: Db): Promise<MethodProvider> {
+// 'manual' (owner, 2026-12-21): no provider; members see only the manual methods.
+export type ActiveProvider = MethodProvider | 'manual';
+export async function activeProvider(db: Db): Promise<ActiveProvider> {
   return getSetting(db, 'payments.active_provider');
 }
 
 // Networks a provider needs for a currency (none for UGX); null when the provider cannot take that currency.
 // LivePay: the staff setting livepay.networks. ObPay finds the network from the number in Uganda and Ghana.
 export async function providerNetworks(db: Db, provider: string | null, currency: string): Promise<{ code: string; label: string; prefixes: string[] }[] | null> {
+  if (provider === 'manual') return [];
   if (provider === 'obpay') return OBPAY_COLLECT[currency]?.networks.map(n => ({ ...n, prefixes: [] })) ?? null;
   if (currency === 'UGX') return [];
   return (await getSetting(db, 'livepay.networks'))[currency] ?? null;
@@ -100,7 +103,7 @@ export async function providerChannel(db: Db, services: Services, country: strin
 }
 
 // Whether members can pay through this method now: a provider method shows only for the chosen, connected provider.
-export function methodOpen(services: Services, active: MethodProvider, c: Channel): boolean {
+export function methodOpen(services: Services, active: ActiveProvider, c: Channel): boolean {
   return !c.provider || (c.provider === active && Boolean(services.payments?.forMethod(c.provider)));
 }
 
@@ -260,6 +263,8 @@ export async function startPayout(
 // was sent.
 export async function autoPayout(services: Services, publicId: string): Promise<boolean> {
   if (!services.payments) return false;
+  // Manual payments only (owner, 2026-12-21): nothing is paid automatically; staff handle every withdrawal.
+  if (await activeProvider(services.pool) === 'manual') return false;
   let command: ProviderCommand | null;
   try {
     command = await moneyTx(services.pool, async db => {
