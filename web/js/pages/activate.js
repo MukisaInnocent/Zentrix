@@ -13,6 +13,9 @@ let selected = null;
 let waitingOnPrompt = false;
 
 const selectedChannel = () => info?.channels.find(x => x.code === selected) ?? null;
+// The fee is paid in its own currency (USD in some countries), so only methods in that currency are offered.
+const usableChannels = () => info.channels.filter(c => c.depositsEnabled && c.currency === info.activation.feeCurrency);
+let submitBlocked = false;
 
 // A payment link (owner, 2026-11-01) opens the method's payment page in a new tab; the member then claims as usual.
 const payLink = c => h('a', { class: 'zx-btn zx-btn--primary', href: c.payUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open payment link');
@@ -33,6 +36,13 @@ function copyRow(label, value) {
 function renderPaybox() {
   const box = $('#paybox');
   const c = info.channels.find(x => x.code === selected);
+  // Several methods (for example MTN and Airtel, owner 2026-12-21): the member picks one before seeing where to pay.
+  $('#activate-submit').disabled = submitBlocked || !c;
+  if (!c && usableChannels().length > 1) {
+    renderForm(null);
+    box.replaceChildren(h('p', { class: 'zx-hint' }, 'Choose the network you will send with (for example MTN or Airtel). Its number and steps then show here.'));
+    return;
+  }
   if (!c) {
     box.replaceChildren(h('p', {}, 'Payment methods for your country are being set up. Please contact support and we will help you pay.'),
       h('a', { class: 'zx-btn zx-btn--secondary zx-btn--fit', href: '/contact' }, 'Contact support'));
@@ -105,9 +115,9 @@ function renderForm(c) {
 }
 
 function renderChannels() {
-  // The fee is paid in its own currency (USD in some countries), so only methods in that currency are offered.
-  const usable = info.channels.filter(c => c.depositsEnabled && c.currency === info.activation.feeCurrency);
-  if (!usable.find(c => c.code === selected)) selected = usable[0]?.code ?? null;
+  const usable = usableChannels();
+  // One method: chosen for the member. Several: nothing until the member picks one.
+  if (!usable.find(c => c.code === selected)) selected = usable.length === 1 ? usable[0].code : null;
   $('#channel-pick').replaceChildren(...usable.map(c => {
     const input = h('input', { type: 'radio', name: 'channel-choice', value: c.code, checked: c.code === selected });
     input.addEventListener('change', () => {
@@ -152,7 +162,7 @@ async function refresh() {
   $('#form-card').hidden = pending;
   $('#waiting').hidden = !pending;
   $('#pay-area').hidden = pending;
-  $('#activate-submit').disabled = info.depositsPaused || !info.channels.some(c => c.depositsEnabled && c.currency === info.activation.feeCurrency) || !info.activation.feeMinor;
+  submitBlocked = info.depositsPaused || !info.channels.some(c => c.depositsEnabled && c.currency === info.activation.feeCurrency) || !info.activation.feeMinor;
   // The methods are the ones set up for the member's country.
   let country = info.country;
   try {
@@ -160,7 +170,7 @@ async function refresh() {
   } catch {
     // Older browsers: keep the country code.
   }
-  $('#pay-title').textContent = `1. Pay with a method for ${country}`;
+  $('#pay-title').textContent = `1. Choose how you pay (${country})`;
   renderChannels();
 }
 

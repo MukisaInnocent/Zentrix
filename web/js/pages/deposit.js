@@ -25,6 +25,11 @@ function showPayPage(d) {
 let waitingOnPrompt = false;
 
 const selectedChannel = () => info?.channels.find(x => x.code === selected) ?? null;
+// Deposits are in the account's own currency (an activation fee in USD has its own methods).
+const usableChannels = () => info.channels.filter(c => c.depositsEnabled && c.currency === info.currency);
+let submitBlocked = false;
+// No balance this member may deposit to (not activated and Aviator off).
+let noTarget = false;
 
 // A payment link (owner, 2026-11-01) opens the method's payment page in a new tab; the member then claims as usual.
 const payLink = c => h('a', { class: 'zx-btn zx-btn--primary', href: c.payUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open payment link');
@@ -46,6 +51,9 @@ function renderPaybox() {
   const c = selectedChannel();
   const box = $('#paybox');
   renderForm(c);
+  // Several methods (for example MTN and Airtel, owner 2026-12-21): the member picks one before seeing where to pay.
+  $('#deposit-submit').disabled = submitBlocked || !c;
+  if (!c && usableChannels().length > 1) return box.replaceChildren(h('p', { class: 'zx-hint' }, 'Choose the network you will send with (for example MTN or Airtel). Its number and steps then show here.'));
   if (!c) return box.replaceChildren(h('p', {}, 'No payment method is set up for your country yet. Please contact support.'));
   if (c.provider) {
     box.replaceChildren(
@@ -108,9 +116,9 @@ function renderForm(c) {
 }
 
 function renderChannels() {
-  // Deposits are in the account's own currency (an activation fee in USD has its own methods).
-  const usable = info.channels.filter(c => c.depositsEnabled && c.currency === info.currency);
-  if (!usable.find(c => c.code === selected)) selected = usable[0]?.code ?? null;
+  const usable = usableChannels();
+  // One method: chosen for the member. Several: nothing until the member picks one.
+  if (!usable.find(c => c.code === selected)) selected = usable.length === 1 ? usable[0].code : null;
   $('#channel-pick').replaceChildren(...usable.map(c => {
     const input = h('input', { type: 'radio', name: 'channel-choice', value: c.code, checked: c.code === selected });
     input.addEventListener('change', () => {
@@ -128,7 +136,7 @@ async function refresh() {
   $('#paused').hidden = !info.depositsPaused;
   $('#auto-note').hidden = !info.autoApprove;
   if (info.autoApprove && !$('#deposit-txn').value) $('#deposit-txn').value = `TEST${Date.now().toString(36).toUpperCase()}`;
-  $('#deposit-submit').disabled = info.depositsPaused || !info.channels.some(c => c.depositsEnabled && c.currency === info.currency);
+  submitBlocked = noTarget || info.depositsPaused || !info.channels.some(c => c.depositsEnabled && c.currency === info.currency);
   renderChannels();
   const deposits = list.deposits.filter(d => d.purpose !== 'activation');
   // A prompt on its way: say so, and check again every few seconds until LivePay answers.
@@ -159,6 +167,8 @@ async function setupTarget(me) {
   if (!activated) select.querySelector('option[value="wallet"]').remove();
   if (!aviator) select.querySelector('option[value="aviator"]').remove();
   if (!aviator && !activated) {
+    noTarget = true;
+    submitBlocked = true;
     $('#deposit-submit').disabled = true;
     return () => 'wallet';
   }
