@@ -102,6 +102,8 @@ const LOCKED_NAV = [
 function accountItems(locked = false) {
   return [
     { id: 'profile', href: '/profile', icon: 'user', label: 'nav.profile', bottom: true },
+    // Owner, 2026-12-21: receipts for the activation fee, shop purchases and paid withdrawals.
+    { id: 'receipts', href: '/receipts', icon: 'file', label: 'nav.receipts' },
     { id: 'contact', href: '/contact', icon: 'mail', label: 'nav.contact', bottom: locked },
     {
       id: 'policies', icon: 'file', label: 'nav.policies',
@@ -132,6 +134,7 @@ const ADMIN_NAV = [
       { id: 'admin-overall-balance', href: '/admin/overall-balance', icon: 'chart', label: 'admin.nav.overallBalance' },
       { id: 'admin-balances', href: '/admin/balances', icon: 'shield', label: 'admin.nav.balances' },
       { id: 'admin-ledger', href: '/admin/ledger', icon: 'layers', label: 'admin.nav.ledger' },
+      { id: 'admin-receipts', href: '/admin/receipts', icon: 'file', label: 'admin.nav.receipts' },
     ],
   },
   {

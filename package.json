@@ -43,6 +43,7 @@
     "node-pg-migrate": "9.0.0",
     "nodemailer": "10.2.1",
     "otpauth": "9.5.2",
+    "pdf-lib": "1.17.1",
     "pg": "8.23.1",
     "pino": "10.4.0",
     "qrcode": "1.5.4",

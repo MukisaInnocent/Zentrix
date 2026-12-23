@@ -28,6 +28,7 @@ import { tipsRouter } from './modules/tips/routes.js';
 import { shopRouter } from './modules/shop/routes.js';
 import { walletRouter } from './modules/wallet/routes.js';
 import { LocalProductFiles } from './providers/product-files.js';
+import { receiptsRouter } from './modules/receipts/routes.js';
 import type { Services } from './services.js';
 
 // Paths relative to the /api router.
@@ -111,6 +112,7 @@ export function createApp(services: Services): express.Express {
   api.use('/tips', tipsRouter(services));
   api.use('/aviator', aviatorRouter(services));
   api.use('/shop', shopRouter(services));
+  api.use('/receipts', receiptsRouter(services));
   api.use((_req: Request, _res: Response, next: NextFunction) => next(notFound('api.not_found', 'API endpoint not found.')));
   app.use('/api', api);
 

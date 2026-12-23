@@ -73,6 +73,7 @@
     "metaAds": "Meta ADS",
     "socialPromotions": "Social promotions",
     "profile": "Profile",
+    "receipts": "Receipts",
     "contact": "Contact us",
     "policies": "Policies",
     "terms": "Terms",
@@ -131,7 +132,8 @@
       "leaderboard": "Referral leaderboard",
       "overallBalance": "Overall balance",
       "balances": "Balance check",
-      "ledger": "Ledger"
+      "ledger": "Ledger",
+      "receipts": "Receipts"
     },
     "mfaTitle": "Confirm it's you",
     "mfaText": "Staff tools need a session confirmed with your authenticator app.",

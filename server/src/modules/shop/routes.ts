@@ -14,6 +14,7 @@ import { idempotent } from '../ledger/idempotency.js';
 import { AmountInput, amountToMinor } from '../payments/routes.js';
 import { getSetting } from '../settings/registry.js';
 import { memberInfo, requireActive } from '../wallet/service.js';
+import { sendNewReceiptsQuietly } from '../receipts/service.js';
 import { buyProduct } from './service.js';
 
 // The shop (owner, 2026-12-18): members sell digital files to other members. Staff approve each product, and every
@@ -267,6 +268,8 @@ export function shopRouter(services: Services): Router {
     const result = await idempotent(pool, req, 'shop.buy', async db => ({
       status: 201, body: { ok: true, ...await buyProduct(db, req.auth!.userId, body.productId, body.priceMinor) },
     }));
+    // The buyer's receipt (owner, 2026-12-21).
+    if (!result.replayed) await sendNewReceiptsQuietly(services);
     res.status(result.status).json(result.body);
   });
 

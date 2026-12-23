@@ -111,6 +111,20 @@ export const SETTING_DEFS = {
     fallback: { commissionBp: 1_000, holdDays: 7 },
     description: "The shop: the platform's commission on each sale, and how many days a sale is held before the seller can withdraw it. Applies to new sales.",
   },
+  // The business named on every receipt PDF (owner, 2026-12-21: receipts for members and the Uganda Revenue
+  // Authority). Printed as it is when a receipt is downloaded, so a correction here shows on every receipt.
+  // TODO(owner): the registered company name, TIN and address.
+  'receipts.issuer': {
+    schema: z.strictObject({
+      name: z.string().trim().min(2).max(100),
+      tin: z.string().trim().max(30),
+      address: z.string().trim().max(200),
+      phone: z.string().trim().max(40),
+      email: z.string().trim().max(100),
+    }),
+    fallback: { name: 'Pexerearn', tin: '', address: '', phone: '', email: 'info@pexerearn.com' },
+    description: 'The business shown at the top of every receipt: registered name, TIN, address, phone and email. TODO(owner): fill in the real details.',
+  },
   'community.url': {
     schema: z.url({ protocol: /^https$/ }).nullable(),
     fallback: null,

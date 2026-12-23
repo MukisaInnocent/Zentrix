@@ -170,6 +170,24 @@ export const TEMPLATES = {
     vars: { ...USER, ...MONEY, payout: { about: 'The payout transaction ID (paragraph left out without one)', sample: 'MP2610290815' } }, button: true,
     defaults: { subject: 'Pexerearn: Withdrawal {reference} paid', heading: 'Withdrawal paid', body: 'Hello @{username},\n\n{amount} has been sent to your verified phone (withdrawal {reference}).\n\nPayout transaction: {payout}\n\nIf it has not arrived, open the Withdraw page and use Report a problem, or contact support.', buttonLabel: 'Open the Withdraw page' },
   },
+  // Owner, 2026-12-21: a receipt for every activation fee, digital product purchase and paid withdrawal.
+  payment_receipt: {
+    title: 'Receipt', group: 'Payments', when: 'After an activation fee is confirmed, a digital product is bought or a withdrawal is paid.', category: 'payment',
+    vars: {
+      ...USER,
+      receipt: { about: 'The receipt number', sample: 'RC-2026-0000123' },
+      what: { about: 'What the receipt is for', sample: 'Account activation fee' },
+      amount: { about: 'The receipt total with its currency', sample: 'UGX 19,000' },
+      date: { about: 'The payment date', sample: '21 Dec 2026' },
+    },
+    button: true,
+    defaults: {
+      subject: 'Pexerearn: your receipt {receipt}',
+      heading: 'Your receipt',
+      body: 'Hello @{username},\n\nThank you. Here is your receipt {receipt} for {what}: {amount} on {date}.\n\nYou can download it as a PDF at any time from the Receipts page in your account.',
+      buttonLabel: 'Download your receipt',
+    },
+  },
   payment_withdrawal_failed: {
     title: 'Withdrawal failed', group: 'Payments', when: 'When a payout fails.', category: 'payment',
     vars: { ...USER, ...MONEY, ...REASON }, button: false,

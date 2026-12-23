@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Receipts · Pexerearn Staff</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#5b2bd6">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/app.css">
+<script src="/js/theme-init.js"></script>
+<script type="module" src="/js/app.js"></script>
+</head>
+<body data-page="admin-receipts" data-shell="admin">
+<main id="main">
+<div class="zx-page">
+  <div class="zx-page-head">
+    <div>
+      <h1>Receipts</h1>
+      <p>Every receipt issued to members: activation fees, digital product purchases and paid withdrawals. Choose a period (East Africa Time) and download the register (CSV, one row per receipt) and the receipts themselves (PDF, one page each), for example for URA. The business details printed on them are in Settings, Business on receipts.</p>
+    </div>
+  </div>
+  <div class="zx-card zx-stack-3">
+    <div class="zx-filters">
+      <label class="zx-hint" for="from">From</label>
+      <input id="from" class="zx-input" type="date" aria-label="From date">
+      <label class="zx-hint" for="to">To</label>
+      <input id="to" class="zx-input" type="date" aria-label="To date">
+      <select id="kind" class="zx-select" aria-label="Receipt type">
+        <option value="">All types</option>
+        <option value="activation">Activation fees</option>
+        <option value="shop_purchase">Digital product purchases</option>
+        <option value="withdrawal">Withdrawals</option>
+      </select>
+      <input id="search" class="zx-input" type="search" placeholder="Receipt, reference, username or phone" aria-label="Search receipts">
+    </div>
+    <div id="summary" class="zx-hint" aria-live="polite"></div>
+    <div id="downloads" class="zx-row-actions"></div>
+    <div class="zx-table-wrap">
+      <table class="zx-table">
+        <thead><tr><th scope="col">Date</th><th scope="col">Receipt</th><th scope="col">For</th><th scope="col">Member</th><th scope="col">Phone</th><th scope="col">Amount</th><th scope="col">Paid with</th><th scope="col"><span class="zx-visually-hidden">Download</span></th></tr></thead>
+        <tbody id="rows"><tr><td colspan="8" class="zx-td-empty">Loading...</td></tr></tbody>
+      </table>
+    </div>
+    <div id="pager" class="zx-row-actions"></div>
+  </div>
+</div>
+</main>
+</body>
+</html>

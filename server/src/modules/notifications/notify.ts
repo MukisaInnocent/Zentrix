@@ -1,6 +1,7 @@
 import { maybeOne, rows } from '../../db/sql.js';
 import { toDecimalString } from '../../lib/money.js';
 import type { Services } from '../../services.js';
+import { sendNewReceiptsQuietly } from '../receipts/service.js';
 import { sendTemplated, type TemplateKind } from '../email/templates.js';
 
 // Emails members about their payments, activation, referral rewards and new sign-ins (owner, 2026-10-24 and
@@ -61,6 +62,8 @@ export async function notifyPayment(services: Services, event: PaymentEvent, ref
       });
     }
     if (event === 'deposit_confirmed') await notifyReferralRewards(services);
+    // The receipt for a confirmed activation fee or a paid withdrawal (owner, 2026-12-21).
+    if (event === 'deposit_confirmed' || event === 'withdrawal_paid') await sendNewReceiptsQuietly(services);
   } catch (err) {
     services.logger.error({ err, event, reference }, 'payment email failed');
   }
@@ -122,6 +125,7 @@ export async function notifyActivatedBy(services: Services, username: string, ho
       });
     }
     await notifyReferralRewards(services);
+    await sendNewReceiptsQuietly(services);
   } catch (err) {
     services.logger.error({ err, username }, 'activation email failed');
   }

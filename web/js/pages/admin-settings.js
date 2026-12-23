@@ -34,6 +34,19 @@ const KNOWN = {
     show: v => v.map(m => (m === 1 ? 'the fee' : `${m} x the fee`)).join(', '),
     read: v => v.list.split(',').map(s => s.trim()).filter(Boolean).map(Number),
   },
+  'receipts.issuer': {
+    title: 'Business on receipts',
+    fields: [
+      { name: 'name', label: 'Registered business name' },
+      { name: 'tin', label: 'TIN (Tax Identification Number)' },
+      { name: 'address', label: 'Physical address' },
+      { name: 'phone', label: 'Phone' },
+      { name: 'email', label: 'Email' },
+    ],
+    hint: 'Printed at the top of every receipt PDF (members\' downloads and the exports for URA). A change shows on every receipt downloaded afterwards; amounts and numbers never change.',
+    show: v => [v.name, v.tin ? `TIN ${v.tin}` : 'no TIN yet', v.address, v.phone, v.email].filter(Boolean).join(' · '),
+    read: v => ({ name: v.name.trim(), tin: v.tin.trim(), address: v.address.trim(), phone: v.phone.trim(), email: v.email.trim() }),
+  },
   'support.contact': {
     title: 'Support contact',
     fields: [{ name: 'email', label: 'Email', type: 'email' }, { name: 'phone', label: 'Phone' }, { name: 'whatsapp', label: 'WhatsApp number (optional)' }, { name: 'hours', label: 'Opening hours' }],

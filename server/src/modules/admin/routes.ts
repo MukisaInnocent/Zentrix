@@ -15,6 +15,7 @@ import { tasksAdminRouter } from '../tasks/admin.js';
 import { videosAdminRouter } from '../videos/routes.js';
 import { tipsAdminRouter } from '../tips/routes.js';
 import { shopAdminRouter } from '../shop/admin.js';
+import { receiptsAdminRouter } from '../receipts/routes.js';
 import { aviatorAdminRouter } from '../aviator/routes.js';
 
 // Every route below checks a staff role and a TOTP-verified session (requireStaff), and every change
@@ -33,6 +34,7 @@ export function adminRouter(services: Services): Router {
   router.use('/tips', tipsAdminRouter(services));
   router.use('/aviator', aviatorAdminRouter(services));
   router.use('/shop', shopAdminRouter(services));
+  router.use('/receipts', receiptsAdminRouter(services));
   router.use('/events', eventsAdminRouter(services));
   router.use('/overall-balance', overallAdminRouter(services));
   router.use('/', configAdminRouter(services));
