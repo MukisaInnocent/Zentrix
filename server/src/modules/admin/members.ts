@@ -12,6 +12,7 @@ import { revokeUserSessions } from '../auth/sessions.js';
 import { CHANGE_KINDS, grantChange, openGrants } from '../auth/changes.js';
 import { idempotent } from '../ledger/idempotency.js';
 import { changeInviter } from '../referrals/reassign.js';
+import { deactivateMember } from '../payments/deactivate.js';
 import { notifyMovedRewards, notifyReferralRewards } from '../notifications/notify.js';
 import { loadProfile } from '../users/profile.js';
 
@@ -240,6 +241,32 @@ export function membersRouter(services: Services): Router {
         await notifyReferralRewards(services);
       } catch (err) {
         services.logger.error({ err }, 'inviter change emails failed');
+      }
+    }
+    res.status(result.status).json(result.body);
+  });
+
+  // Deactivates a member activated by mistake (owner, 2026-12-23): reverses the fee and the referral rewards it paid
+  // (payments/deactivate.ts). Money moves, so it is an idempotent SERIALIZABLE operation, audited with every reward.
+  router.post('/:id/deactivate', requireStaff('admin'), async (req, res) => {
+    const userId = await memberId(services, req.params.id);
+    notSelf(req, userId);
+    const { reason } = parse(ReasonSchema, req.body);
+    const result = await idempotent(pool, req, `member.deactivate.${userId}`, async db => {
+      const target = await one<{ public_id: string }>(db, 'SELECT public_id FROM users WHERE id = $1', [userId]);
+      const done = await deactivateMember(db, req.auth!.userId, userId, reason);
+      await audit(db, req, {
+        action: 'member.deactivated', targetType: 'user', targetId: target.public_id,
+        before: { activated: true, membership: done.receiptNo, fee: `${done.currency} ${done.feeMinor}`, receipt: done.receiptNumber },
+        after: { activated: false, rewardsTakenBack: done.rewards }, reason,
+      });
+      return { status: 200, body: { ok: true, ...done } };
+    });
+    if (!result.replayed) {
+      try {
+        await notifyMovedRewards(services, result.body.rewards as Parameters<typeof notifyMovedRewards>[1], 'referral_reward_reversed');
+      } catch (err) {
+        services.logger.error({ err }, 'deactivation emails failed');
       }
     }
     res.status(result.status).json(result.body);

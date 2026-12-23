@@ -48,7 +48,7 @@ async function load() {
   body.replaceChildren(...(data.receipts.length ? data.receipts.map(r => h('tr', {},
     h('td', { class: 'zx-td-muted' }, when(r.issuedAt)),
     h('td', { class: 'zx-td-mono' }, r.number),
-    h('td', {}, KIND[r.kind] ?? r.title, h('div', { class: 'zx-hint' }, r.reference)),
+    h('td', {}, KIND[r.kind] ?? r.title, h('div', { class: 'zx-hint' }, r.cancelledAt ? `Cancelled · ${r.reference}` : r.reference)),
     h('td', {}, r.details.username ?? r.member),
     h('td', { class: 'zx-td-mono' }, r.details.phone ?? ''),
     h('td', { class: 'zx-amount' }, money(r.totalMinor, r.currency)),

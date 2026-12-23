@@ -136,6 +136,7 @@ export async function notifyActivatedBy(services: Services, username: string, ho
 export async function notifyMovedRewards(
   services: Services,
   moved: { member: string; level: number; debtMinor: string; debtCurrency: string; takenBack: { rewardId: string; userId: number; amountMinor: string; currency: string } | null }[],
+  kind: 'referral_reward_moved' | 'referral_reward_reversed' = 'referral_reward_moved',
 ): Promise<number> {
   let sent = 0;
   for (const m of moved) {
@@ -143,7 +144,7 @@ export async function notifyMovedRewards(
     const user = await maybeOne<{ email: string | null; username: string }>(services.pool, 'SELECT email, username FROM users WHERE id = $1', [m.takenBack.userId]);
     if (!user?.email) continue;
     const outcome = await sendTemplated(services, {
-      kind: 'referral_reward_moved', to: user.email, userId: m.takenBack.userId, ref: `moved:${m.takenBack.rewardId}`,
+      kind, to: user.email, userId: m.takenBack.userId, ref: `${kind === 'referral_reward_moved' ? 'moved' : 'reversed'}:${m.takenBack.rewardId}`,
       values: {
         username: user.username, member: m.member, level: String(m.level),
         amount: await formatAmount(services, m.takenBack.currency, m.takenBack.amountMinor),

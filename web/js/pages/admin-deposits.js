@@ -35,7 +35,7 @@ function row(d) {
     h('td', { class: 'zx-td-muted' }, ago(d.createdAt)),
     h('td', { class: 'zx-td-strong' }, `@${d.member}`, ' ', h('span', { class: `zx-badge ${d.purpose === 'wallet' ? 'zx-badge--brand' : 'zx-badge--warning'}` }, d.purpose === 'wallet' ? 'Deposit' : 'Activation')),
     h('td', {}, d.channel.name),
-    h('td', { class: 'zx-td-mono' }, d.providerTxnId),
+    h('td', { class: 'zx-td-mono' }, d.providerTxnId ?? d.senderPhone),
     h('td', { class: 'zx-amount' }, money(d.creditedAmountMinor ?? d.claimedAmountMinor, d.currency)),
     h('td', {}, checks(d)),
     h('td', {}, statusBadge(d.status)));
@@ -55,7 +55,13 @@ async function openDeposit(id) {
   const { deposit: d, member: m, events, related, issues, provider } = data;
   view.setTitle(`${d.purpose === 'wallet' ? 'Deposit' : 'Activation payment'} ${d.reference}`);
   const warnings = [];
-  if (related.some(r => r.providerTxnId === d.providerTxnId)) warnings.push('This transaction ID appears on another claim. Check it is not the same payment twice.');
+  if (d.providerTxnId && related.some(r => r.providerTxnId === d.providerTxnId)) warnings.push('This transaction ID appears on another claim. Check it is not the same payment twice.');
+  // Claims carry no transaction ID (owner, 2026-12-23): the same amount from the same number on the same method within
+  // 7 days may be one payment claimed twice.
+  const WEEK = 7 * 24 * 3600 * 1000;
+  const twins = related.filter(r => r.senderPhone === d.senderPhone && r.channel.name === d.channel.name && r.claimedAmountMinor === d.claimedAmountMinor
+    && ['pending', 'confirmed'].includes(r.status) && Math.abs(new Date(r.createdAt) - new Date(d.createdAt)) < WEEK);
+  if (twins.length) warnings.push(`${twins.length} other claim(s) for the same amount from ${d.senderPhone} on ${d.channel.name} within 7 days (${twins.map(r => r.reference).join(', ')}). Confirm only if the statement shows that many separate payments.`);
   if (related.some(r => r.senderPhone === d.senderPhone && r.member !== m.username)) warnings.push('Other members have claimed payments from this sender phone.');
   if (m.status !== 'active') warnings.push(`The member account is ${m.status}.`);
   if (m.openFlags) warnings.push(`The member has ${m.openFlags} open fraud flag(s).`);
@@ -67,7 +73,7 @@ async function openDeposit(id) {
       h('div', {}, statusBadge(d.status), d.creditedAmountMinor ? h('span', { class: 'zx-hint' }, ` Credited ${money(d.creditedAmountMinor, d.currency)}`) : null),
       kv([
         ['Channel', d.channel.name],
-        ['Transaction ID', copyable(d.providerTxnId)],
+        d.providerTxnId ? ['Transaction ID', copyable(d.providerTxnId)] : null,
         ['Sent from', copyable(d.senderPhone)],
         ['Reference', copyable(d.reference)],
         ['Submitted', `${when(d.createdAt)} (${ago(d.createdAt)})`],
@@ -90,7 +96,7 @@ async function openDeposit(id) {
       h('a', { class: 'zx-btn zx-btn--ghost zx-btn--sm zx-btn--fit', href: `/admin/members?id=${m.id}` }, 'Open member')),
     related.length ? panel('Related claims', h('ul', { class: 'zx-feed' }, related.map(r => h('li', {},
       h('div', { class: 'zx-feed__body' }, h('span', { class: 'zx-feed__title' }, `@${r.member} · ${r.reference}`),
-        h('span', { class: 'zx-feed__meta' }, `${r.providerTxnId} · ${r.senderPhone} · ${ago(r.createdAt)}`)),
+        h('span', { class: 'zx-feed__meta' }, `${r.providerTxnId ? `${r.providerTxnId} · ` : ''}${r.senderPhone} · ${ago(r.createdAt)}`)),
       h('span', { class: 'zx-feed__amount' }, money(r.claimedAmountMinor, r.currency)), statusBadge(r.status))))) : null,
     issues.length ? panel('Member reports', ...issues.map(i => h('a', { href: `/admin/issues?id=${i.id}` }, `${i.category.replace('_', ' ')}: ${i.summary ?? ''}`))) : null,
     panel('History', timeline(events)),
@@ -112,12 +118,14 @@ async function openDeposit(id) {
   const exponent = (await loadCurrencies())[d.currency] ?? 0;
   const confirm = h('button', { type: 'button', class: 'zx-btn zx-btn--success' }, 'Confirm received');
   const reject = h('button', { type: 'button', class: 'zx-btn zx-btn--danger' }, 'Reject');
+  // Manual claims carry the number that paid and the amount, not a transaction ID (owner, 2026-12-23).
+  const found = d.providerTxnId ? `transaction ${d.providerTxnId}` : `a payment of ${money(d.claimedAmountMinor, d.currency)} from ${d.senderPhone}`;
   confirm.addEventListener('click', async () => {
     const result = await askForm({
       title: d.purpose === 'wallet' ? 'Confirm deposit' : 'Confirm activation payment',
       text: d.purpose === 'wallet'
-        ? `Only confirm after you have found transaction ${d.providerTxnId} on the ${d.channel.name} statement. The amount you enter is credited to the member's balance; explain any difference in the note.`
-        : `Only confirm after you have found transaction ${d.providerTxnId} on the ${d.channel.name} statement for exactly the activation fee. The member's account opens and referral rewards are paid.`,
+        ? `Only confirm after you have found ${found} on the ${d.channel.name} statement. The amount you enter is credited to the member's balance; explain any difference in the note.`
+        : `Only confirm after you have found ${found} on the ${d.channel.name} statement for exactly the activation fee. The member's account opens and referral rewards are paid.`,
       submitLabel: d.purpose === 'wallet' ? 'Confirm and credit' : 'Confirm and activate', tone: 'success',
       fields: [
         { name: 'amount', label: `Amount on the statement (${d.currency})`, value: minorToDecimal(d.claimedAmountMinor, exponent), required: true, inputmode: 'decimal' },

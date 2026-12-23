@@ -74,7 +74,7 @@ function renderPaybox() {
     box.replaceChildren(
       row('Pay to', c.accountName),
       h('ol', { class: 'zx-steps-list' }, [
-        'Open the payment link and pay the amount you want to deposit.', 'Copy the transaction ID or reference from your receipt.', 'Come back here and enter it below with the amount. Staff check it and add it.',
+        'Open the payment link and pay the amount you want to deposit.', 'Come back here and enter the amount and the number you paid from. Staff check it and add it.',
       ].map(x => h('li', {}, x))),
       payLink(c),
       c.instructions ? h('p', { class: 'zx-hint' }, c.instructions) : null,
@@ -83,8 +83,8 @@ function renderPaybox() {
   }
   // Sending straight to the account (owner, 2026-12-21: payments are manual).
   const steps = c.ussdCode
-    ? [`Dial ${c.ussdCode} on your phone.`, c.merchantCode ? `Choose pay merchant and enter the code ${code}.` : `Choose send money and enter the number ${code}.`, `Check that the name shown is ${c.accountName}.`, 'Enter the amount you want to deposit and confirm with your PIN.', 'Copy the transaction ID from the confirmation message.', 'Enter it below with the amount and press Submit deposit. Our team checks it and adds it.']
-    : ['Send the amount you want to deposit to the account below.', `Check that the name shown is ${c.accountName} before you confirm.`, 'Copy the transaction ID or reference from your receipt.', 'Enter it below with the amount and press Submit deposit. Our team checks it and adds it.'];
+    ? [`Dial ${c.ussdCode} on your phone.`, c.merchantCode ? `Choose pay merchant and enter the code ${code}.` : `Choose send money and enter the number ${code}.`, `Check that the name shown is ${c.accountName}.`, 'Enter the amount you want to deposit and confirm with your PIN.', 'Enter below the amount you sent and the number you paid from, then press Submit deposit. Our team checks it and adds it.']
+    : ['Send the amount you want to deposit to the account below.', `Check that the name shown is ${c.accountName} before you confirm.`, 'Enter below the amount you sent and the number you paid from, then press Submit deposit. Our team checks it and adds it.'];
   box.replaceChildren(
     c.ussdCode ? row('Dial', c.ussdCode, true) : null,
     row(c.ussdCode ? (c.merchantCode ? 'Merchant code' : 'Number') : 'Account', code, true),
@@ -94,12 +94,9 @@ function renderPaybox() {
     h('p', { class: 'zx-hint' }, 'Never share your PIN. Pexerearn staff will never ask for it.'));
 }
 
-// A prompt method needs the amount and the number that pays; a manual one also needs the transaction ID.
+// Both need the amount and the number that pays (owner, 2026-12-23: manual claims carry no transaction ID).
 function renderForm(c) {
   const prompt = Boolean(c?.provider);
-  $('#txn-field').hidden = prompt;
-  $('#deposit-txn').required = !prompt;
-  $('#deposit-txn').disabled = prompt;
   $('#form-title').textContent = prompt ? '2. Enter the amount and get the payment prompt' : '2. Enter your payment details';
   $('#deposit-amount-label').textContent = prompt ? `Amount to deposit (${info.currency})` : 'Amount you sent';
   $('#deposit-phone-label').textContent = prompt ? 'Number that will pay (the prompt goes here)' : 'Number you paid from';
@@ -135,7 +132,6 @@ async function refresh() {
   info = channels;
   $('#paused').hidden = !info.depositsPaused;
   $('#auto-note').hidden = !info.autoApprove;
-  if (info.autoApprove && !$('#deposit-txn').value) $('#deposit-txn').value = `TEST${Date.now().toString(36).toUpperCase()}`;
   submitBlocked = noTarget || info.depositsPaused || !info.channels.some(c => c.depositsEnabled && c.currency === info.currency);
   renderChannels();
   const deposits = list.deposits.filter(d => d.purpose !== 'activation');
@@ -151,7 +147,7 @@ async function refresh() {
       h('td', { class: 'zx-td-muted' }, formatDate(d.createdAt, { withTime: true })),
       h('td', {}, d.channel.name),
       h('td', {}, d.purpose === 'aviator' ? 'Aviator' : 'Deposit balance'),
-      h('td', { class: 'zx-td-mono' }, d.providerTxnId),
+      h('td', { class: 'zx-td-mono' }, d.reference),
       h('td', { class: 'zx-amount zx-amount--in' }, formatMoney(d.creditedAmountMinor ?? d.claimedAmountMinor, d.currency)),
       h('td', {}, paymentBadge(d.status), d.reviewNote ? h('div', { class: 'zx-hint' }, d.reviewNote) : null)))
     : [h('tr', {}, h('td', { colspan: '6', class: 'zx-td-empty' }, 'No deposits yet.'))]));

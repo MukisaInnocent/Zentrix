@@ -117,6 +117,8 @@ export async function buildOverall(db: Db, snapshot: ProviderBalanceSnapshot | n
       const signed = c.side === 'debit' ? amount : -amount;
       net += signed;
       if (RECEIVED.includes(c.kind) && c.side === 'debit') f.received += amount;
+      // An activation reversed by an admin (made by mistake) takes its fee back out of what was received.
+      else if (c.kind === 'activation_reversal' && c.side === 'credit') f.received -= amount;
       else if (c.kind === 'treasury_capital_in' && c.side === 'debit') f.ownerIn += amount;
       else if (c.kind === 'withdrawal_paid' && c.side === 'credit') f.withdrawn += amount;
       else if (c.kind === 'provider_charge' && c.side === 'credit') f.providerCharges += amount;

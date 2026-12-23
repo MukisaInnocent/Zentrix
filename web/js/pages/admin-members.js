@@ -58,7 +58,7 @@ async function openMember(id) {
         ['Withdrawn, all time', money(b.totalWithdrawnMinor, b.currency)],
       ])),
       panel('Deposits', money_.deposits.length ? h('ul', { class: 'zx-feed' }, money_.deposits.map(d => h('li', {},
-        h('div', { class: 'zx-feed__body' }, h('a', { class: 'zx-feed__title', href: `/admin/deposits?id=${d.id}` }, d.reference), h('span', { class: 'zx-feed__meta' }, `${d.channel.name} · ${d.providerTxnId} · ${ago(d.createdAt)}`)),
+        h('div', { class: 'zx-feed__body' }, h('a', { class: 'zx-feed__title', href: `/admin/deposits?id=${d.id}` }, d.reference), h('span', { class: 'zx-feed__meta' }, `${d.channel.name} · ${d.providerTxnId ?? d.senderPhone} · ${ago(d.createdAt)}`)),
         h('span', { class: 'zx-feed__amount' }, money(d.creditedAmountMinor ?? d.claimedAmountMinor, d.currency)), statusBadge(d.status)))) : h('p', { class: 'zx-hint' }, 'No deposits.')),
       panel('Withdrawals', money_.withdrawals.length ? h('ul', { class: 'zx-feed' }, money_.withdrawals.map(w => h('li', {},
         h('div', { class: 'zx-feed__body' }, h('a', { class: 'zx-feed__title', href: `/admin/withdrawals?id=${w.id}` }, w.reference), h('span', { class: 'zx-feed__meta' }, `${w.channel.name} · ${ago(w.createdAt)}`)),
@@ -146,7 +146,23 @@ async function openMember(id) {
       toast.success(`${m.username} is activated. Receipt ${result.receiptNo}.`);
       await render();
     });
-    view.setActions(activateBtn, canFreeze ? btn : null, verifyBtn, inviterBtn, ...unlockButtons);
+    // Owner, 2026-12-23: an admin deactivates a member activated by mistake. The fee and the referral rewards are reversed.
+    const deactivateBtn = me.roles.includes('admin') && me.id !== m.id && b.membershipActive
+      ? h('button', { type: 'button', class: 'zx-btn zx-btn--danger' }, 'Deactivate') : null;
+    deactivateBtn?.addEventListener('click', async () => {
+      const result = await askForm({
+        title: 'Deactivate this member',
+        text: `Only when ${m.username} was activated by mistake (for example a payment that never arrived). The activation fee is taken back out of platform revenue, the referral rewards it paid are taken back from the inviters (any part they already used becomes a debt, and they get an email), the receipt is marked cancelled and the account goes back to not activated. ${m.username} can activate again later with a new payment. If the money did arrive (for example the wrong member was confirmed), refund it by hand or confirm it for the right member: the system records it as never received.`,
+        submitLabel: 'Deactivate', tone: 'danger',
+        fields: [{ name: 'reason', label: 'What was the mistake?', type: 'textarea', required: true, minLength: 5 }],
+        submit: v => moneyPost(`/api/admin/members/${id}/deactivate`, { reason: v.reason }),
+      });
+      if (!result) return;
+      const debts = result.rewards.filter(r => r.debtMinor !== '0');
+      toast.success(`${m.username} is deactivated. ${result.rewards.length} referral reward(s) taken back${debts.length ? `; ${debts.length} left a debt` : ''}.`);
+      await render();
+    });
+    view.setActions(activateBtn, deactivateBtn, canFreeze ? btn : null, verifyBtn, inviterBtn, ...unlockButtons);
   };
   try {
     await render();

@@ -39,7 +39,7 @@ async function uplineOf(db: PoolClient, userId: number): Promise<Upline[]> {
   return chain;
 }
 
-interface PaidReward {
+export interface PaidReward {
   id: string;
   referrer_user_id: string;
   level: number;
@@ -53,7 +53,7 @@ interface PaidReward {
 
 // Takes a reward back into platform revenue. A converted reward goes back the way it came, through fx_clearing,
 // into the revenue of the currency that paid it. Returns the part that had to become a debt.
-async function takeBack(db: PoolClient, reward: PaidReward, memo: string, refId: string, staffId: number): Promise<bigint> {
+export async function takeBack(db: PoolClient, reward: PaidReward, memo: string, refId: string, staffId: number): Promise<bigint> {
   const receiverId = Number(reward.referrer_user_id);
   const currency = reward.currency_code;
   const amount = BigInt(reward.amount_minor!);

@@ -71,7 +71,7 @@ function renderPaybox() {
       h('div', { class: 'zx-paybox__row' }, h('span', { class: 'zx-hint' }, 'Pay to'), h('strong', { class: 'zx-paybox__value' }, c.accountName)),
       h('div', { class: 'zx-paybox__row' }, h('span', { class: 'zx-hint' }, 'Amount'), h('strong', { class: 'zx-paybox__value' }, fee)),
       h('ol', { class: 'zx-steps-list' }, [
-        `Open the payment link and pay exactly ${fee}.`, 'Copy the transaction ID or reference from your receipt.', 'Come back here and enter it below. Staff check it and open your account.',
+        `Open the payment link and pay exactly ${fee}.`, 'Come back here and enter the number you paid from. Staff check it and open your account.',
       ].map(x => h('li', {}, x))),
       payLink(c),
       c.instructions ? h('p', { class: 'zx-hint' }, c.instructions) : null,
@@ -81,8 +81,8 @@ function renderPaybox() {
   // Sending straight to the account (owner, 2026-12-21: payments are manual). A merchant code is paid as a merchant;
   // a plain number is sent money to.
   const steps = c.ussdCode
-    ? [`Dial ${c.ussdCode} on your phone.`, c.merchantCode ? `Choose pay merchant and enter the code ${code}.` : `Choose send money and enter the number ${code}.`, `Check that the name shown is ${c.accountName}.`, `Enter the amount ${fee} and confirm with your PIN.`, 'Copy the transaction ID from the confirmation message.', 'Enter it below and press Submit payment. Our team checks it and opens your account.']
-    : [`Send exactly ${fee} to the account below.`, `Check that the name shown is ${c.accountName} before you confirm.`, 'Copy the transaction ID or reference from your receipt.', 'Enter it below and press Submit payment. Our team checks it and opens your account.'];
+    ? [`Dial ${c.ussdCode} on your phone.`, c.merchantCode ? `Choose pay merchant and enter the code ${code}.` : `Choose send money and enter the number ${code}.`, `Check that the name shown is ${c.accountName}.`, `Enter the amount ${fee} and confirm with your PIN.`, 'Enter below the number you paid from and press Submit payment. Our team checks it and opens your account.']
+    : [`Send exactly ${fee} to the account below.`, `Check that the name shown is ${c.accountName} before you confirm.`, 'Enter below the number you paid from and press Submit payment. Our team checks it and opens your account.'];
   box.replaceChildren(
     c.ussdCode ? copyRow('Dial', c.ussdCode) : null,
     copyRow(c.ussdCode ? (c.merchantCode ? 'Merchant code' : 'Number') : 'Account', code),
@@ -93,12 +93,9 @@ function renderPaybox() {
     h('p', { class: 'zx-hint' }, 'Never share your PIN. Pexerearn staff will never ask for it.'));
 }
 
-// A prompt method needs only the phone; a manual one also needs the transaction ID.
+// Both need only the phone: a prompt goes to it, or (manual) it is the number the member paid from (owner, 2026-12-23).
 function renderForm(c) {
   const prompt = Boolean(c?.provider);
-  $('#txn-field').hidden = prompt;
-  $('#activate-txn').required = !prompt;
-  $('#activate-txn').disabled = prompt;
   $('#form-title').textContent = prompt ? '2. Get the payment prompt' : '2. Enter your payment details';
   $('#activate-phone-label').textContent = prompt ? 'Number that will pay (the prompt goes here)' : 'Number you paid from';
   // Any number in the member's country can pay (owner, 2026-11-02); the registered number is filled in to start with.
@@ -139,7 +136,6 @@ async function refresh() {
   $('#auto-note').hidden = !info.autoApprove;
   $('#livepay-trial').hidden = !info.livepayTrial;
   // Test mode: a made-up transaction ID so the member only has to press Submit.
-  if (info.autoApprove && !$('#activate-txn').value) $('#activate-txn').value = `TEST${Date.now().toString(36).toUpperCase()}`;
   const pendingDeposit = list.deposits.find(d => d.status === 'pending');
   const pending = Boolean(pendingDeposit);
   waitingOnPrompt = pendingDeposit?.method === 'api';

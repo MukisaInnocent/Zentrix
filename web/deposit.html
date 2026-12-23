@@ -56,11 +56,6 @@
         <input id="deposit-amount" class="zx-input" name="amount" inputmode="decimal" autocomplete="off" required>
         <span id="deposit-amount-error" class="zx-error" hidden></span>
       </div>
-      <div id="txn-field" class="zx-field">
-        <label for="deposit-txn">Transaction ID</label>
-        <input id="deposit-txn" class="zx-input zx-input--code" name="providerTxnId" autocomplete="off" required minlength="4" maxlength="60">
-        <span id="deposit-txn-error" class="zx-error" hidden></span>
-      </div>
       <div class="zx-field">
         <label id="deposit-phone-label" for="deposit-phone">Number you paid from</label>
         <input id="deposit-phone" class="zx-input" name="senderPhone" type="tel" inputmode="tel" autocomplete="tel" required>
@@ -79,7 +74,7 @@
     <div class="zx-section-title"><h2>Your deposits</h2></div>
     <div class="zx-table-wrap">
       <table class="zx-table">
-        <thead><tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">To</th><th scope="col">Transaction ID</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead>
+        <thead><tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">To</th><th scope="col">Reference</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead>
         <tbody id="deposits-body"><tr><td colspan="6" class="zx-td-empty">Loading...</td></tr></tbody>
       </table>
     </div>

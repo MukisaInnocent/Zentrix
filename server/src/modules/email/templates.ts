@@ -123,6 +123,23 @@ export const TEMPLATES = {
   referral_reward_level_two: rewardTemplate(2, 'invited by someone you invited', 'KES 150.00'),
   referral_reward_level_three: rewardTemplate(3, 'two steps below you', 'KES 50.00'),
   // Owner, 2026-11-08: so the reward emails and the balance always agree.
+  referral_reward_reversed: {
+    title: 'Referral reward taken back', group: 'Activation and referrals',
+    when: 'To a member whose referral reward was taken back because an admin reversed an activation made by mistake.', category: 'account',
+    vars: {
+      ...USER, member: { about: 'Username of the member the reward was for', sample: 'peter' },
+      amount: { about: 'The reward taken back, in your currency', sample: 'UGX 10,000' },
+      level: { about: 'The referral level', sample: '1' },
+      debt: { about: 'The part you had already used, now owed (paragraph left out when nothing is owed)', sample: 'UGX 4,000' },
+    },
+    button: true,
+    defaults: {
+      subject: 'Pexerearn: a referral reward of {amount} was taken back',
+      heading: 'A referral reward was taken back',
+      body: 'Hello @{username},\n\nThe activation of @{member} was made by mistake and has been reversed, so your level {level} referral reward of {amount} for @{member} was taken back from your balance. If @{member} activates again, you receive the reward again.\n\nYou had already used {debt} of it, so your balance shows that amount below zero until your next referral earnings repay it.',
+      buttonLabel: 'See your referrals',
+    },
+  },
   referral_reward_moved: {
     title: 'Referral reward moved', group: 'Activation and referrals',
     when: "To a member whose referral reward was taken back because an admin changed someone's inviter.", category: 'account',

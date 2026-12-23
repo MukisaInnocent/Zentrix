@@ -42,7 +42,8 @@ const DepositBody = z.strictObject({
   amount: AmountInput.optional(),
   channel: z.string().trim().min(2).max(40),
   senderPhone: z.string().trim().min(4).max(32),
-  providerTxnId: z.string().trim().min(4, { error: 'Enter the transaction ID from your payment message.' }).max(60),
+  // Manual claims carry the number that paid and the amount, no transaction ID (owner, 2026-12-23); one may still be sent.
+  providerTxnId: z.string().trim().min(4, { error: 'Enter the transaction ID from your payment message.' }).max(60).optional(),
   note: z.string().trim().max(300).optional(),
 });
 // Paying through the provider (LivePay): the member approves a prompt on this phone. An activation is the fee; a

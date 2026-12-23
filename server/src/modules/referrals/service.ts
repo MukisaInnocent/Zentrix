@@ -221,7 +221,9 @@ export async function distributeReferralRewards(
   newUserId: number,
 ): Promise<{ distributedCount: number; totalDistributedMinor: bigint }> {
   const none = { distributedCount: 0, totalDistributedMinor: 0n };
-  if (await maybeOne(db, 'SELECT 1 FROM referral_rewards WHERE referred_user_id = $1', [newUserId])) return none;
+  // Rewards taken back when an activation made by mistake was reversed (owner, 2026-12-23) do not count: paying
+  // again activates again and pays the rewards again.
+  if (await maybeOne(db, `SELECT 1 FROM referral_rewards WHERE referred_user_id = $1 AND status IN ('credited', 'pending')`, [newUserId])) return none;
   const membership = await maybeOne<{ fee_minor: string; currency_code: string }>(db, 'SELECT fee_minor, currency_code FROM memberships WHERE user_id = $1', [newUserId]);
   if (!membership) return none;
 

@@ -22,20 +22,23 @@ export const KIND_TITLE: Record<ReceiptKind, string> = {
 interface ReceiptRow {
   number: string; kind: ReceiptKind; source_ref: string; user_id: string; currency_code: string; total_minor: string;
   lines: { label: string; amountMinor: string }[]; details: Record<string, string | undefined>; issued_at: Date; backfilled: boolean;
-  exponent: number;
+  exponent: number; cancelled_at: Date | null; cancel_reason: string | null;
 }
 
 export interface ReceiptView {
   number: string; kind: ReceiptKind; title: string; reference: string; currency: string; totalMinor: string;
   lines: { label: string; amountMinor: string }[]; details: Record<string, string | undefined>; issuedAt: Date;
+  // A receipt whose payment was reversed (an activation made by mistake) stays, marked cancelled.
+  cancelledAt: Date | null; cancelReason: string | null;
 }
 
 export const RECEIPT_SELECT = `SELECT r.number, r.kind, r.source_ref, r.user_id, r.currency_code, r.total_minor::text, r.lines, r.details,
-  r.issued_at, r.backfilled, c.exponent FROM receipts r JOIN currencies c ON c.code = r.currency_code`;
+  r.issued_at, r.backfilled, c.exponent, rc.cancelled_at, rc.reason AS cancel_reason
+  FROM receipts r JOIN currencies c ON c.code = r.currency_code LEFT JOIN receipt_cancellations rc ON rc.receipt_number = r.number`;
 
 export const receiptView = (r: ReceiptRow): ReceiptView => ({
   number: r.number, kind: r.kind, title: KIND_TITLE[r.kind], reference: r.source_ref, currency: r.currency_code, totalMinor: r.total_minor,
-  lines: r.lines, details: r.details, issuedAt: r.issued_at,
+  lines: r.lines, details: r.details, issuedAt: r.issued_at, cancelledAt: r.cancelled_at, cancelReason: r.cancel_reason,
 });
 
 export async function listMemberReceipts(db: Db, userId: number): Promise<ReceiptView[]> {
@@ -65,7 +68,7 @@ export async function countReceipts(db: Db, f: ReceiptFilter): Promise<{ n: numb
   const totals = await rows<{ currency: string; kind: string; total: string; n: string }>(
     db,
     `SELECT r.currency_code AS currency, r.kind, sum(r.total_minor)::text AS total, count(*)::text AS n FROM receipts r
-     WHERE r.issued_at >= $1 AND r.issued_at < $2 AND ($3::text IS NULL OR r.kind = $3)
+     WHERE NOT EXISTS (SELECT 1 FROM receipt_cancellations rc WHERE rc.receipt_number = r.number) AND r.issued_at >= $1 AND r.issued_at < $2 AND ($3::text IS NULL OR r.kind = $3)
        AND ($4::text IS NULL OR r.number ILIKE $4 OR r.source_ref ILIKE $4 OR r.details->>'username' ILIKE $4 OR r.details->>'phone' LIKE $4)
      GROUP BY 1, 2 ORDER BY 1, 2`,
     [f.from, f.to, f.kind ?? null, f.q ? `%${f.q}%` : null],
@@ -89,11 +92,11 @@ const eatShort = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Afri
 // The register (CSV), one row per receipt, with a byte-order mark so Excel reads names with accents correctly.
 export function receiptsCsv(list: ReceiptRow[]): string {
   const header = ['Receipt number', 'Date (EAT)', 'Type', 'Description', 'Member', 'Phone', 'Email', 'Country', 'Currency', 'Total',
-    'Paid with', 'Payment reference', 'Transaction ID', 'Paid to'];
+    'Paid with', 'Payment reference', 'Transaction ID', 'Paid to', 'Status'];
   const lines = list.map(r => [
     r.number, eatShort(r.issued_at), KIND_TITLE[r.kind], r.lines.map(l => l.label).join('; '), r.details.username, r.details.phone, r.details.email,
     r.details.country, r.currency_code, toDecimalString(BigInt(r.total_minor), r.exponent), r.details.method, r.details.paymentRef,
-    r.details.transactionId, r.details.paidTo,
+    r.details.transactionId, r.details.paidTo, r.cancelled_at ? `Cancelled ${eatShort(r.cancelled_at)}` : 'Issued',
   ].map(cell).join(','));
   return `\uFEFF${[header.join(','), ...lines].join('\r\n')}\r\n`;
 }
@@ -183,6 +186,11 @@ function drawReceipt(page: PDFPage, r: ReceiptRow, issuer: Issuer, regular: PDFF
   for (const [key, label] of DETAIL_LABEL) {
     const value = d[key];
     if (value) pair(label, value);
+  }
+  if (r.cancelled_at) {
+    y -= 6;
+    text(`CANCELLED on ${eatShort(r.cancelled_at)} (East Africa Time). ${r.cancel_reason ?? ''}`.slice(0, 120), left, 10, bold, rgb(0.7, 0.1, 0.1));
+    y -= 16;
   }
   if (r.backfilled) {
     y -= 6;

@@ -28,6 +28,7 @@ const STATUS = {
   confirmed: ['success', 'Confirmed'],
   rejected: ['danger', 'Rejected'],
   cancelled: ['', 'Cancelled'],
+  reversed: ['danger', 'Reversed'],
   requested: ['warning', 'Requested'],
   approved: ['brand', 'Approved'],
   processing: ['brand', 'Sending'],

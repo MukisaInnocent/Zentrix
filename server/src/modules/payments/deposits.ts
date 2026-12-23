@@ -43,7 +43,7 @@ export interface DepositView {
   creditedAmountMinor: string | null;
   currency: string;
   senderPhone: string;
-  providerTxnId: string;
+  providerTxnId: string | null;
   memberNote: string | null;
   status: string;
   reviewNote: string | null;
@@ -69,7 +69,7 @@ export interface DepositRow {
 export const depositView = (d: DepositRow): DepositView => ({
   id: d.public_id, reference: d.reference, channel: { code: d.channel_code, name: d.channel_name }, purpose: d.purpose, method: d.method,
   claimedAmountMinor: d.claimed_amount_minor, creditedAmountMinor: d.credited_amount_minor, currency: d.currency_code,
-  senderPhone: d.sender_phone, providerTxnId: d.provider_txn_id, memberNote: d.member_note, status: d.status,
+  senderPhone: d.sender_phone, providerTxnId: d.provider_txn_id === d.reference ? null : d.provider_txn_id, memberNote: d.member_note, status: d.status,
   reviewNote: d.review_note, reviewedAt: d.reviewed_at, createdAt: d.created_at,
 });
 
@@ -100,7 +100,8 @@ export async function submitDeposit(db: PoolClient, userId: number, claim: Depos
   if (amount <= 0n) throw badRequest('validation_failed', 'Enter the amount you sent.', { amount: ['Enter the amount you sent.'] });
   const senderPhone = normalizePhone(claim.senderPhone);
   const reference = newReference('DP');
-  const txnId = method === 'api' ? reference : normalizeTxnId(claim.providerTxnId ?? '');
+  // Without a transaction ID (owner, 2026-12-23) the claim's own reference stands in its place.
+  const txnId = method === 'api' || !claim.providerTxnId ? reference : normalizeTxnId(claim.providerTxnId);
   if (!/^[A-Z0-9.-]{4,40}$/.test(txnId)) {
     throw badRequest('validation_failed', 'Enter the transaction ID from your payment message.', { providerTxnId: ['Enter the transaction ID from your payment message.'] });
   }

@@ -7,7 +7,7 @@ import { formatDate, formatMoney } from '../core/format.js';
 const row = r => h('tr', {},
   h('td', { class: 'zx-td-muted' }, formatDate(r.issuedAt, { withTime: true })),
   h('td', { class: 'zx-td-mono' }, r.number),
-  h('td', {}, r.lines[0]?.label ?? r.title),
+  h('td', {}, r.lines[0]?.label ?? r.title, r.cancelledAt ? h('div', { class: 'zx-hint' }, 'Cancelled: the payment was reversed') : null),
   h('td', { class: 'zx-amount' }, formatMoney(r.totalMinor, r.currency)),
   h('td', {}, h('a', { class: 'zx-btn zx-btn--secondary zx-btn--sm', href: `/api/receipts/${encodeURIComponent(r.number)}/pdf`, download: `${r.number}.pdf` }, icon('file'), 'PDF')));
 

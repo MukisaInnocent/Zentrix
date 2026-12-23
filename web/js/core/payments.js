@@ -5,7 +5,7 @@ import { toast } from './toast.js';
 
 // Member-side pieces shared by the deposit and withdraw pages.
 const STATUS = {
-  pending: ['warning', 'Waiting review'], confirmed: ['success', 'Credited'], rejected: ['danger', 'Not found'], cancelled: ['', 'Cancelled'],
+  pending: ['warning', 'Waiting review'], confirmed: ['success', 'Credited'], rejected: ['danger', 'Not found'], cancelled: ['', 'Cancelled'], reversed: ['danger', 'Reversed'],
   requested: ['warning', 'Requested'], approved: ['brand', 'Approved'], processing: ['brand', 'Being sent'], paid: ['success', 'Paid'], failed: ['danger', 'Failed'],
 };
 
