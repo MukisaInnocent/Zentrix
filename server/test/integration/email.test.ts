@@ -4,6 +4,7 @@ import { sendEmail } from '../../src/modules/email/send.js';
 import { notifyReferralRewards } from '../../src/modules/notifications/notify.js';
 import { startTestApp, type TestApp } from '../helpers/app.js';
 import type { TestClient } from '../helpers/client.js';
+import { setSetting } from '../../src/modules/settings/registry.js';
 import { createStaff, loginStaff, PASSWORD, registerMember } from '../helpers/factories.js';
 
 // The email system: every email recorded, sent once, never to a blocked address, optional emails follow the
@@ -55,6 +56,27 @@ describe('sending', () => {
     await app.owner.query(`INSERT INTO email_suppressions (email, reason) VALUES ($1, 'bounced')`, [blocked]);
     expect(await sendEmail(app.services, { to: blocked.toUpperCase(), kind: 'staff_test', category: 'security', subject: 's', heading: 'h', paragraphs: [] })).toBe('suppressed');
     expect(await app.outbox(blocked.toUpperCase())).toEqual([]);
+  });
+
+  it('sends a separate copy to email.copy_to, but never of security emails or announcements', async () => {
+    const copy = `copy${randomUUID().slice(0, 8)}@zentrix.test`;
+    await setSetting(app.owner, 'email.copy_to', copy, null, 'test');
+    try {
+      const to = address();
+      expect(await sendEmail(app.services, { to, kind: 'staff_test', category: 'payment', subject: 'Paid', heading: 'h', paragraphs: ['p'] })).toBe('sent');
+      expect(await sendEmail(app.services, { to, kind: 'staff_test', category: 'security', subject: 'Code 123456', heading: 'h', paragraphs: ['p'] })).toBe('sent');
+      expect(await sendEmail(app.services, { to, kind: 'staff_test', category: 'announcement', subject: 'News', heading: 'h', paragraphs: ['p'] })).toBe('sent');
+      expect((await app.outbox(to)).length).toBe(3);
+      const copies = await app.outbox(copy);
+      expect(copies.map(c => c.subject)).toEqual([`Copy: Paid (to ${to})`]);
+      // Only the member's email is recorded; the copy is not.
+      expect((await app.owner.query('SELECT 1 FROM email_messages WHERE recipient = $1', [copy])).rowCount).toBe(0);
+      // No copy of an email sent to the copy address itself.
+      expect(await sendEmail(app.services, { to: copy, kind: 'staff_test', category: 'payment', subject: 'Self', heading: 'h', paragraphs: [] })).toBe('sent');
+      expect((await app.outbox(copy)).length).toBe(2);
+    } finally {
+      await setSetting(app.owner, 'email.copy_to', null, null, 'test');
+    }
   });
 
   it('emails nothing on sign-in, but records every sign-in (owner, 2026-11-01)', async () => {

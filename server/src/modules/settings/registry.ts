@@ -125,6 +125,14 @@ export const SETTING_DEFS = {
     fallback: { name: 'Pexerearn', tin: '', address: '', phone: '', email: 'info@pexerearn.com' },
     description: 'The business shown at the top of every receipt: registered name, TIN, address, phone and email. TODO(owner): fill in the real details.',
   },
+  // A hidden copy (Bcc) of the site's emails (owner, 2026-12-23). Security emails (sign-in and reset codes, address
+  // changes), sign-in alerts and announcements are never copied: a copy of a code would let the copy's reader into
+  // the account, and announcements would send one copy per member.
+  'email.copy_to': {
+    schema: z.email().max(254).nullable(),
+    fallback: null,
+    description: 'Address that gets a hidden copy of every email the site sends, except security codes and announcements. Empty for none.',
+  },
   'community.url': {
     schema: z.url({ protocol: /^https$/ }).nullable(),
     fallback: null,
@@ -147,7 +155,8 @@ export async function getSetting<K extends SettingKey>(db: Db, key: K): Promise<
 export async function setSetting<K extends SettingKey>(
   db: Db, key: K, value: unknown, actorUserId: number | null, note: string | null,
 ): Promise<{ version: number; value: SettingValue<K> }> {
-  const valid = parse(SETTING_DEFS[key].schema, value) as SettingValue<K>;
+  // parse() reads a missing body as {}, which would refuse null for the settings that allow "none".
+  const valid = (value === null && SETTING_DEFS[key].schema.safeParse(null).success ? null : parse(SETTING_DEFS[key].schema, value)) as SettingValue<K>;
   const row = await one<{ version: number }>(
     db,
     `INSERT INTO settings (key, value, version, note, created_by)

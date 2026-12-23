@@ -93,6 +93,14 @@ const KNOWN = {
     show: v => `${v.commissionBp / 100}% commission · seller paid after ${v.holdDays} day(s)`,
     read: v => ({ commissionBp: Math.round(Number(v.percent) * 100), holdDays: Number(v.holdDays) }),
   },
+  'email.copy_to': {
+    title: 'Copy every email to',
+    fields: [{ name: 'email', label: 'Email address, or leave empty for none', type: 'email' }],
+    hint: 'This address gets its own copy of each email the site sends. Sign-in codes, password resets, address changes and announcements are never copied.',
+    toForm: v => ({ email: v ?? '' }),
+    show: v => v ?? 'None',
+    read: v => v.email.trim() || null,
+  },
   'community.url': {
     title: 'Community link',
     fields: [{ name: 'url', label: 'Link (https), or leave empty for none' }],

@@ -1,4 +1,5 @@
 import { maybeOne } from '../../db/sql.js';
+import { getSetting } from '../settings/registry.js';
 import { isReservedAddress, OutboxMailer, ResendMailer, S3HandoffMailer } from '../../providers/mail.js';
 import type { Services } from '../../services.js';
 import { renderEmail, type EmailContent } from './template.js';
@@ -14,6 +15,22 @@ export type Preference = 'referral_rewards' | 'sign_in_alerts' | 'announcements'
 
 // Security, payment and account emails always go; these are the ones a member can turn off.
 export const OPTIONAL: Partial<Record<EmailCategory, Preference>> = { referral: 'referral_rewards', sign_in: 'sign_in_alerts', announcement: 'announcements' };
+
+// Never copied to email.copy_to: codes and links that open an account, and one-per-member announcements.
+const NOT_COPIED: ReadonlySet<EmailCategory> = new Set(['security', 'sign_in', 'announcement']);
+
+// A copy of the email, sent on its own (not as Bcc) so delivery reports about the copy never touch the member's address.
+// It is not recorded in email_messages and a failure only logs: the member's email has already gone.
+async function sendCopy(services: Services, email: OutgoingEmail, to: string, rendered: { text: string; html: string }): Promise<void> {
+  if (NOT_COPIED.has(email.category)) return;
+  try {
+    const copyTo = await getSetting(services.pool, 'email.copy_to');
+    if (!copyTo || copyTo.toLowerCase() === to.toLowerCase()) return;
+    await services.mailer.send({ to: copyTo, subject: `Copy: ${email.subject} (to ${to})`.slice(0, 250), text: rendered.text, html: rendered.html });
+  } catch (err) {
+    services.logger.error({ err, kind: email.kind }, 'email copy not sent');
+  }
+}
 
 export interface OutgoingEmail extends EmailContent {
   to: string;
@@ -75,6 +92,7 @@ export async function sendEmail(services: Services, email: OutgoingEmail): Promi
     // Resend (webhooks) and SES (ses-events.ts) report delivery back; with SMTP or the test outbox, handing it over is the end.
     const tracked = services.mailer instanceof ResendMailer || services.mailer instanceof S3HandoffMailer;
     if (!tracked) await pool.query(`UPDATE email_messages SET status = 'sent', updated_at = now() WHERE id = $1`, [id]);
+    await sendCopy(services, email, to, rendered);
     return tracked ? 'queued' : 'sent';
   } catch (err) {
     logger.error({ err, kind: email.kind }, 'email not sent');
