@@ -5,6 +5,8 @@ import { createServices } from '../services.js';
 //   { "action": "migrate" }  applies pending migrations as the database owner and checks the mode stamp;
 //   { "action": "fingerprint" }  read-only fingerprint of every table, for the account move (docs/MIGRATION.md);
 //   { "action": "earnings-report" }  read-only net earnings per day from the ledger (owner, 2026-12-18);
+//   { "action": "receipts-export", "part": 0 | n, "size": 250 }  read-only: the receipts register (part 0) or one PDF
+//                            part of every receipt (owner, 2026-12-23, for URA; infra/scripts/receipts-export.ps1);
 //   { "action": "check-keys" }   counts the authenticator secrets the DATA_ENCRYPTION_KEY opens (account move);
 //   { "action": "seed" }     adds the fake test data, only in test mode on a test database.
 //   { "action": "livepay-trial-reset", "accountNumber": "LP..." }  staging LivePay trial (owner, 2026-10-30): keeps
@@ -16,6 +18,7 @@ import { createServices } from '../services.js';
 // infra/scripts/golive.ps1 sends the bootstrap commands; their passwords are never logged. Runs inside the VPC.
 interface MigrateEvent {
   action?: string; accountNumber?: string;
+  part?: number; size?: number;
   username?: string; email?: string; phone?: string; country?: string; password?: string; item?: string; code?: string; note?: string;
 }
 
@@ -79,6 +82,17 @@ export async function handler(event: MigrateEvent): Promise<Record<string, unkno
       await owner.end();
     }
   }
+  // Read-only receipts export (owner, 2026-12-23): src/ops/receipts-export.ts.
+  if (event.action === 'receipts-export') {
+    const { createPool } = await import('../db/pool.js');
+    const { receiptsExport } = await import('../ops/receipts-export.js');
+    const owner = createPool({ url: config.databaseUrl, ssl: config.databaseSsl, max: 1, appRole: null, logger, connectTimeoutMs: 30_000 });
+    try {
+      return { action: 'receipts-export', ...(await receiptsExport(owner, event.part ?? 0, event.size ?? 250)) };
+    } finally {
+      await owner.end();
+    }
+  }
   if (event.action === 'migrate') {
     const applied = await migrateAndStamp(config, logger);
     logger.info({ applied }, 'migrations applied');
@@ -107,5 +121,5 @@ export async function handler(event: MigrateEvent): Promise<Record<string, unkno
       await services.pool.end();
     }
   }
-  throw new Error('Pass an action: migrate, fingerprint, check-keys, earnings-report, seed, livepay-trial-reset, golive-status, admin-create, golive-sign or golive-revoke.');
+  throw new Error('Pass an action: migrate, fingerprint, check-keys, earnings-report, receipts-export, seed, livepay-trial-reset, golive-status, admin-create, golive-sign or golive-revoke.');
 }

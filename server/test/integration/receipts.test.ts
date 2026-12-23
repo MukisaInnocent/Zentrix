@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTransaction } from '../../src/db/tx.js';
 import { accountId, move, post } from '../../src/modules/ledger/ledger.js';
 import { sendNewReceipts } from '../../src/modules/receipts/service.js';
+import { receiptsExport } from '../../src/ops/receipts-export.js';
 import { startTestApp, type TestApp } from '../helpers/app.js';
 import { TEST_ORIGIN, type TestClient } from '../helpers/client.js';
 import { createStaff, loginStaff, registerMember, type Member } from '../helpers/factories.js';
@@ -146,5 +147,20 @@ describe('receipts', () => {
     expect((await m.client.get(`/api/admin/receipts?${period}`)).status).toBe(403);
     const audited = await app.owner.query(`SELECT count(*)::int AS n FROM audit_log WHERE action IN ('receipts.export_csv', 'receipts.export_pdf')`);
     expect(audited.rows[0]?.n).toBeGreaterThanOrEqual(2);
+  });
+
+  it('exports every receipt for the owner: the register, then PDFs in parts, reading only', async () => {
+    await activeMember();
+    await activeMember();
+    const total = Number((await app.owner.query<{ n: string }>('SELECT count(*)::text AS n FROM receipts')).rows[0]!.n);
+    const head = await receiptsExport(app.services.pool, 0, 1);
+    expect(head.count).toBe(total);
+    expect(head.parts).toBe(total);
+    const csv = Buffer.from(head.csvBase64 as string, 'base64').toString('utf8');
+    expect(csv.trim().split('\r\n')).toHaveLength(total + 1);
+    const first = await receiptsExport(app.services.pool, 1, 1);
+    expect(first.receipts).toBe(1);
+    expect(Buffer.from(first.pdfBase64 as string, 'base64').subarray(0, 4).toString()).toBe('%PDF');
+    await expect(receiptsExport(app.services.pool, total + 1, 1)).rejects.toThrow('has no receipts');
   });
 });

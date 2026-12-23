@@ -3,11 +3,10 @@ import { z } from 'zod';
 import { limiter } from '../../http/rate-limit.js';
 import { parse } from '../../http/validate.js';
 import { badRequest, notFound } from '../../lib/errors.js';
-import { toDecimalString } from '../../lib/money.js';
 import type { Services } from '../../services.js';
 import { audit } from '../audit/audit.js';
 import { requireAuth, requireStaff } from '../auth/middleware.js';
-import { countReceipts, findReceipts, KIND_TITLE, listMemberReceipts, receiptByNumber, receiptsPdf, receiptView, type ReceiptFilter } from './service.js';
+import { countReceipts, findReceipts, listMemberReceipts, receiptByNumber, receiptsCsv, receiptsPdf, receiptView, type ReceiptFilter } from './service.js';
 
 // Receipts (owner, 2026-12-21). Members list and download their own; finance staff and admins find any receipt and
 // export a period for the Uganda Revenue Authority: a register (CSV) and the receipts themselves (PDF, in parts so
@@ -58,15 +57,6 @@ function toFilter(q: z.infer<typeof FilterQuery>): ReceiptFilter {
   return { from, to, kind: q.kind, q: q.q || undefined };
 }
 
-// A spreadsheet cell; a leading =, +, - or @ would run as a formula in Excel.
-function cell(value: string | null | undefined): string {
-  let v = value ?? '';
-  if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
-  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-}
-
-const eat = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Kampala', dateStyle: 'short', timeStyle: 'short' }).format(d);
-
 export function receiptsAdminRouter(services: Services): Router {
   const { pool } = services;
   const router = Router();
@@ -88,16 +78,8 @@ export function receiptsAdminRouter(services: Services): Router {
     const filter = toFilter(q);
     const list = await findReceipts(pool, filter, 100_000);
     await audit(pool, req, { action: 'receipts.export_csv', targetType: 'receipts', targetId: `${q.from}..${q.to}`, after: { rows: list.length, kind: q.kind ?? 'all' } });
-    const header = ['Receipt number', 'Date (EAT)', 'Type', 'Description', 'Member', 'Phone', 'Email', 'Country', 'Currency', 'Total',
-      'Paid with', 'Payment reference', 'Transaction ID', 'Paid to'];
-    const lines = list.map(r => [
-      r.number, eat(r.issued_at), KIND_TITLE[r.kind], r.lines.map(l => l.label).join('; '), r.details.username, r.details.phone, r.details.email,
-      r.details.country, r.currency_code, toDecimalString(BigInt(r.total_minor), r.exponent), r.details.method, r.details.paymentRef,
-      r.details.transactionId, r.details.paidTo,
-    ].map(cell).join(','));
     res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="receipts-${q.from}-to-${q.to}.csv"`, 'Cache-Control': 'no-store' });
-    // A byte-order mark so Excel reads names with accents correctly.
-    res.send(`\uFEFF${[header.join(','), ...lines].join('\r\n')}\r\n`);
+    res.send(receiptsCsv(list));
   });
 
   router.get('/export.pdf', requireStaff('finance'), async (req, res) => {

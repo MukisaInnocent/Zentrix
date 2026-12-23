@@ -77,6 +77,27 @@ export async function countReceipts(db: Db, f: ReceiptFilter): Promise<{ n: numb
 }
 
 // "UGX 19,000" / "USD 10.00".
+// A spreadsheet cell; a leading =, +, - or @ would run as a formula in Excel.
+function cell(value: string | null | undefined): string {
+  let v = value ?? '';
+  if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+const eatShort = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Kampala', dateStyle: 'short', timeStyle: 'short' }).format(d);
+
+// The register (CSV), one row per receipt, with a byte-order mark so Excel reads names with accents correctly.
+export function receiptsCsv(list: ReceiptRow[]): string {
+  const header = ['Receipt number', 'Date (EAT)', 'Type', 'Description', 'Member', 'Phone', 'Email', 'Country', 'Currency', 'Total',
+    'Paid with', 'Payment reference', 'Transaction ID', 'Paid to'];
+  const lines = list.map(r => [
+    r.number, eatShort(r.issued_at), KIND_TITLE[r.kind], r.lines.map(l => l.label).join('; '), r.details.username, r.details.phone, r.details.email,
+    r.details.country, r.currency_code, toDecimalString(BigInt(r.total_minor), r.exponent), r.details.method, r.details.paymentRef,
+    r.details.transactionId, r.details.paidTo,
+  ].map(cell).join(','));
+  return `\uFEFF${[header.join(','), ...lines].join('\r\n')}\r\n`;
+}
+
 export function formatMoney(minor: string | bigint, currency: string, exponent: number): string {
   const [whole = '0', fraction] = toDecimalString(BigInt(minor), exponent).split('.');
   return `${currency} ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction ? `.${fraction}` : ''}`;
