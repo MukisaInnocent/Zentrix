@@ -3,8 +3,9 @@ import { z } from 'zod';
 import { parse } from '../../http/validate.js';
 import type { Services } from '../../services.js';
 import { requireAuth } from '../auth/middleware.js';
-import { getTransactions, getWalletSummary } from './service.js';
+import { getTransactions, getWalletSummary, shownIn } from './service.js';
 
+const SummaryQuery = z.strictObject({ show: z.literal('USD').optional() });
 const ListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) });
 
 // Balances and the statement come from the ledger. The activation payment and withdrawals live under
@@ -15,7 +16,9 @@ export function walletRouter(services: Services): Router {
   router.use(requireAuth);
 
   router.get('/summary', async (req, res) => {
-    res.json(await getWalletSummary(pool, req.auth!.userId));
+    const { show } = parse(SummaryQuery, req.query);
+    const summary = await getWalletSummary(pool, req.auth!.userId);
+    res.json(show ? { ...summary, shown: await shownIn(pool, summary, show) } : summary);
   });
 
   router.get('/transactions', async (req, res) => {

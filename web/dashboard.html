@@ -16,6 +16,16 @@
   <div class="zx-page zx-dashx">
     <!-- 1. Total earnings with expenses and profits -->
     <section class="zx-dashx__hero" aria-labelledby="welcome-heading">
+      <div class="zx-dashx__top">
+        <span id="rank-badge" class="zx-dashx__rank" hidden><svg class="zx-icon" aria-hidden="true"><use href="/img/icons.svg#badge"></use></svg><span id="rank-name"></span></span>
+        <div id="cur-switch-wrap" class="zx-dashx__cur" hidden>
+          <div class="zx-dashx__switch" role="group" aria-label="Show amounts in">
+            <button type="button" id="cur-own" class="zx-dashx__switch-btn" aria-pressed="true"></button>
+            <button type="button" id="cur-usd" class="zx-dashx__switch-btn" aria-pressed="false">USD</button>
+          </div>
+          <span id="cur-rate" class="zx-dashx__rate"></span>
+        </div>
+      </div>
       <h1 id="welcome-heading" class="zx-dashx__welcome">Welcome back</h1>
       <div class="zx-dashx__label">Total earnings</div>
       <div id="stat-total-earnings" class="zx-dashx__big"><span class="zx-skeleton zx-skeleton--text"></span></div>

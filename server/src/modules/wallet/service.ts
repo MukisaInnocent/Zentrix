@@ -211,3 +211,34 @@ export async function spendLegs(db: PoolClient, userId: number, currency: string
   if (fromMain > 0n) legs.push(...move(main, to, fromMain));
   return legs;
 }
+
+// The dashboard's figures in another currency (owner, 2026-12-23: the UGX / USD switch). Display only: converted at the
+// latest stored rate, rounded down; balances, withdrawals and every money step stay in the member's own currency.
+// Null when the member's currency is that currency already, or either has never had a rate.
+export const SHOWN_FIELDS = [
+  'availableBalanceMinor', 'depositBalanceMinor', 'totalEarningsMinor', 'expensesMinor', 'netEarningsMinor',
+  'totalWithdrawnMinor', 'reservedBalanceMinor', 'referralEarningsMinor',
+] as const;
+
+export interface ShownSummary {
+  currency: string;
+  // Units of the member's currency per one unit of `currency`, to 2 decimals (1 USD = 4130.58 UGX).
+  rate: string;
+  rateAt: Date;
+  amounts: Record<(typeof SHOWN_FIELDS)[number], string>;
+  taskBalancesMinor: Record<TaskModule, string>;
+}
+
+export async function shownIn(db: Db, summary: WalletSummary, currency: string): Promise<ShownSummary | null> {
+  if (summary.currency === currency) return null;
+  const rate = await convert(db, 1n, currency, summary.currency);
+  if (!rate) return null;
+  const to = async (minor: string) => (await convert(db, BigInt(minor), summary.currency, currency))!.amountMinor.toString();
+  const amounts = Object.fromEntries(await Promise.all(SHOWN_FIELDS.map(async f => [f, await to(summary[f])] as const)));
+  const tasks = Object.fromEntries(await Promise.all(TASK_MODULES.map(async m => [m, await to(summary.taskBalancesMinor[m])] as const)));
+  const [whole, frac = ''] = rate.rate.split('.');
+  return {
+    currency, rate: `${whole}.${frac.padEnd(2, '0').slice(0, 2)}`, rateAt: rate.rateAt,
+    amounts: amounts as ShownSummary['amounts'], taskBalancesMinor: tasks as Record<TaskModule, string>,
+  };
+}
